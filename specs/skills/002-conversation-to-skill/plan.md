@@ -20,7 +20,7 @@ P0 提交停写回归已从正式本地安装来源按 FR-008 和 SC-004 复验�
 
 - **主记录分隔**。按 FR-018 同步调整记录 Skill 的 `template/record.md` 与实际主记录输出，在每两个相邻消息块之间显示明显分隔，包括同轮的发起、补充和回复。只调整外层排版；先用现有夹具核对多行原文、正文中的分隔符和恢复续写不会混淆消息边界，再按 SC-011 验收实际产物及详情链接。普通对话可独立验证；主、子代理交错场景在时间线的事件来源验证并实现后复用同一规则，不因此提前接入子代理采集。 [主记录样式](spec.md#主记录样式)
 
-- **交付**。记录入口位于主线 `profile` 集合。运行记录 Skill 根目录的 `install.py`，复制整份 Skill 到目标工作树的 `.agents/skills/`，并在项目 `.codex/hooks.json` 按 FR-001 登记安装副本中 `scripts/` 下的四个独立入口。在 Codex 原生流程完成信任并读回启用状态。提炼和分析由各自 Skill 使用宿主已有工具。 [安装基线](implementation/T035.md#独立-hook-入口与交付) · [第四个 Hook 的用户确认](requirements/raw/2026-11-27-recording-subagent-stop-hook.md)
+- **交付**。记录入口位于主线 `profile` 集合。运行记录 Skill 根目录的 `install.py`，复制整份 Skill 到目标工作树的 `.agents/skills/`，并在项目 `.codex/hooks.json` 按 FR-001 登记安装副本中 `scripts/` 下的四个独立入口。在 Codex 原生流程完成信任并读回启用状态。提炼和分析从记录 Skill 的安装副本读取各自的流程说明，并使用宿主已有工具。 [安装基线](implementation/T035.md#独立-hook-入口与交付) · [第四个 Hook 的用户确认](requirements/raw/2026-11-27-recording-subagent-stop-hook.md)
 - **接入**。`UserPromptSubmit` 保存用户消息，`PostToolUse` 补记工具详情以及业务子代理的派发和补充，`Stop` 保存主代理实发回复，`SubagentStop` 保存业务子代理回复。各事件执行独立的 Python 入口，共用会话归属核验、事件采集和落盘读回。子代理时间线先用两轮宿主取证确认事件来源，再从最终安装入口验收主记录时序和分隔。回调按可核实的会话、轮次、目录及范围处理恢复和提交停写。 [技术前置](research.md#2026-11-25-自动记录的技术前置) · [子代理来源实测](analysis/subagent-recording-timeline.md)
 - **存储**。记录流程按 FR-003 选择或复核项目内资料根，同会话按实际开启日复用主记录。每个合格轮次恰好一个对话组，归属可核实的恢复从原断点续写。有实际详情时按轮次保存文件，同名异内容附件保存为不同原件。记录维护内部活动按用途排除，提交及结果回复期间零写入，失败后、重试前的修复和后续普通对话照常保存。写入失败按 FR-006 呈现缺口并继续任务。提炼文档和规则溯源留在资料区，协作 Skill 资源随可独立复制的目录交付。 [数据模型](data-model.md)
 - **会话标题**。首条消息按会话 ID 保存后即可尝试命名，主代理照常回复。T039 从实际回传核对候选来源。T040 用已核对的候选命名新布局的会话目录，在原开启日移动主记录、详情和附件，链接沿相对路径打开，恢复以真实会话 ID 定位。 [首条落盘后派发实测](requirements/discussions/2026-11-26-recording-title-source-research.md#2026-11-27-首条落盘后派发命名子代理) · [标题目录与续写](implementation/T040.md)
@@ -60,9 +60,11 @@ specs/skills/002-conversation-to-skill/
 ```text
 packages/skills/src/profile/
 ├── collection.config.ts
-├── conversation-recording/
-├── conversation-extraction/
-└── conversation-analysis/
+└── conversation-recording/
+    ├── SKILL.md
+    └── references/
+        ├── extraction/
+        └── analysis/
 ```
 
-三个目录各交付一个 `SKILL.md`，说明触发、工作流程及产物位置。记录 Skill 的共用宿主数据和存储模块放在 `recording/`，隔离验证复用会话及 Git 夹具。 [集合来源](../../../packages/skills/src/profile/collection.config.ts) · [隔离夹具](../../../packages/skills/tests/conversation-workflow/helpers/sandbox.mjs)
+记录 Skill 交付一个 `SKILL.md`，分别说明记录、提炼、分析的触发及产物，并链接内部流程。记录 Skill 的共用宿主数据和存储模块放在 `recording/`，隔离验证复用会话及 Git 夹具。 [集合来源](../../../packages/skills/src/profile/collection.config.ts) · [隔离夹具](../../../packages/skills/tests/conversation-workflow/helpers/sandbox.mjs)

@@ -5,17 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -E -B /home/ena/workspace/ena/agent-foundry/feature/init/.agents/skills/conversation-recording/scripts/user_prompt_submit.py c28a862563ae18877ac9f3ffddc0f68d47a3bb4703073024942b8455065f03ac"
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 -E -B /home/ena/workspace/ena/agent-foundry/feature/init/.agents/skills/conversation-recording/scripts/post_tool_use.py c28a862563ae18877ac9f3ffddc0f68d47a3bb4703073024942b8455065f03ac"
+            "command": "python3 -E -B /home/by152/workspace/ena/agent-foundry/feature/init/.agents/skills/conversation-recording/scripts/user_prompt_submit.py 738cbe5afa0c8a80cbce5b8a5b82afd59830d187233b0ea0082d34bfe2a901e2"
           }
         ]
       }
@@ -25,7 +15,27 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -E -B /home/ena/workspace/ena/agent-foundry/feature/init/.agents/skills/conversation-recording/scripts/stop.py c28a862563ae18877ac9f3ffddc0f68d47a3bb4703073024942b8455065f03ac"
+            "command": "python3 -E -B /home/by152/workspace/ena/agent-foundry/feature/init/.agents/skills/conversation-recording/scripts/stop.py 738cbe5afa0c8a80cbce5b8a5b82afd59830d187233b0ea0082d34bfe2a901e2"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -E -B /home/by152/workspace/ena/agent-foundry/feature/init/.agents/skills/conversation-recording/scripts/subagent_stop.py 738cbe5afa0c8a80cbce5b8a5b82afd59830d187233b0ea0082d34bfe2a901e2"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -E -B /home/by152/workspace/ena/agent-foundry/feature/init/.agents/skills/conversation-recording/scripts/post_tool_use.py 738cbe5afa0c8a80cbce5b8a5b82afd59830d187233b0ea0082d34bfe2a901e2"
           }
         ]
       }

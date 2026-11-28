@@ -4,7 +4,7 @@
 
 **范围说明**：本清单沿[一致性修订授权](requirements/discussions/2026-11-19-open-questions.md#一致性分析后的修订2026-11-19)维护 32 项原任务及三项门禁。T001～T003 的既有授权按原任务保留。用户另于 2026-11-20 [确认提前退役旧入口](requirements/raw/2026-11-20-early-shadow-retirement.md)。这次确认覆盖旧候选清理、旧入口归档及撤下和相应验收。当前工作区安装与手动试用按[本轮确认](requirements/raw/2026-11-23-current-workspace-recording-trial.md)追加 T033。主记录改版及同名附件补验由 T034/T035 承接。
 
-**组织与格式**。按 US1～US4 分阶段。`[P]` 只表示在前置满足后可分别使用独立材料和隔离环境。文件路径均相对仓库根。功能交付为三个 Skill 及必要文档资源，AI 使用宿主已有工具执行。开工前沿原 Task 讨论并保存适用方案。工程 checkbox 只在本文维护。 [无脚本确认](requirements/raw/2026-11-20-no-scripts.md)
+**组织与格式**。按 US1～US4 分阶段。`[P]` 只表示在前置满足后可分别使用独立材料和隔离环境。文件路径均相对仓库根。功能交付为一个记录 Skill 及其内部流程资源，提炼和分析使用宿主已有工具。开工前沿原 Task 讨论并保存适用方案。工程 checkbox 只在本文维护。 [无脚本确认](requirements/raw/2026-11-20-no-scripts.md)
 
 **共同约束**：沿 pnpm 12、ESM、严格 TypeScript 和已有 Node 测试方式，不另建服务或状态系统。编辑 JS/TS 前加载 `document-changed-symbols` 并为新增或语义修改声明添加多行 JSDoc；创建或改造 Skill 时核对通用规范。Markdown 保存后执行 `pnpm exec eslint --fix <实际文件>` 并读回；被 ESLint 规则忽略时如实记录并另核对正文、引用和差异。记录资料依 FR-003 落在项目内并在 Git 工作区可见。测试使用隔离合成材料，禁止将其他仓库私人资料引入本仓库。
 
@@ -78,17 +78,17 @@
 
 ### 技术前置与提炼
 
-- [ ] T015 [US2] 使用隔离会话和受控材料实测父代理用已有工具派发、回传，并在 `specs/skills/002-conversation-to-skill/analysis/extraction-dispatch.md` 保存证据。不足材料时派发 `0/0`，足以提炼但不足以形成规则时派发 `1/0`。核对候选安装来源、父轮、阶段、子线程和交接，以及主会话详情中的工具原值、顺序及缺口。T022 复验最终来源，派发失败时保留实际已确认产物并报告结果。技术前置为 T033 安装交接，当前暂缓启动。[推进安排](#依赖与实际执行顺序)
-- [ ] T016 [US2] 在 `packages/skills/src/profile/conversation-extraction/references/trait-format.md` 定义每项一文件及来源资格核验。特点包含描述、适用情境、证据解释及原始对话定位，定位含来源仓库、项目目录、会话、轮次和详情块。区分明确表达、重复行为或一次性决定。用隔离样例核对多项目与单项目情境、首次只使用新流程确认记录、旧/外部/未确认对照的实际采纳结果及合格记录可再用。
-- [ ] T017 [US2] 在 `packages/skills/src/profile/conversation-extraction/SKILL.md` 实现独立提炼入口、父代理惰性判断与子代理亲自读取/保存特点的流程，复用 T003/T015/T016；持续偏好或明确纠正可单次支持，普通观察待积累，父代理读回确认来源及完成范围，验收每项独立文档可追溯且无需逐条人工确认，不把旧 `conversation-summary` 视为新提炼入口。
+- [x] T015 [US2] 使用隔离会话和受控材料实测父代理用已有工具派发、回传，并在 `specs/skills/002-conversation-to-skill/analysis/extraction-dispatch.md` 保存证据。不足材料时派发 `0/0`，足以提炼但不足以形成规则时派发 `1/0`。核对候选安装来源、父轮、阶段、子线程和交接，以及主会话详情中的工具原值、顺序及缺口。T022 复验最终来源，派发失败时保留实际已确认产物并报告结果。技术前置为 T033 安装交接。[实施方案](implementation/T015.md) · [隔离验收](analysis/extraction-dispatch.md)
+- [x] T016 [US2] 在 `packages/skills/src/profile/conversation-recording/references/extraction/trait-format.md` 定义每项一文件及来源资格核验。特点包含描述、适用情境、证据解释及原始对话定位，定位含来源仓库、项目目录、会话、轮次和详情块。区分明确表达、重复行为或一次性决定。用隔离样例核对多项目与单项目情境、首次只使用新流程确认记录、旧/外部/未确认对照的实际采纳结果及合格记录可再用。 [实施与验收](implementation/T016.md)
+- [x] T017 [US2] 在 `packages/skills/src/profile/conversation-recording/references/extraction/workflow.md` 实现内部提炼流程、父代理惰性判断与子代理亲自读取/保存特点的流程，复用 T003/T015/T016；持续偏好或明确纠正可单次支持，普通观察待积累，父代理读回确认来源及完成范围，验收每项独立文档可追溯且无需逐条人工确认，不把旧 `conversation-summary` 视为新提炼入口。 [实施与验收](implementation/T017.md)
 
 ### 独立分析与便携消费
 
-- [ ] T018 [P] [US2] 用隔离会话验证已有合格特点足以修订规则、本轮无待提炼证据时，父代理使用已有工具实际派发 `0/1`。在 `specs/skills/002-conversation-to-skill/analysis/analysis-dispatch.md` 注明候选安装来源并保存独立分析子线程、输入版本、回传、读回和主会话工具详情原值、顺序及缺口。T022 复验最终来源，材料不足时等待，失败时保留当前产物。
-- [ ] T019 [P] [US2] 在分析 Skill 中定义怎样用已有工具保存带适用情境的规则、与特点的多对多关联及当前版本。用隔离样例先取得并发采纳失败基线，再实际核对版本核对及采纳能在同一次写入协调内完成。两父会话从同版回传时最多一项按原版成功，过期候选保留可核查，较新结果可回查，部分失败只报告实际已确认结果。便携目录交付规则与所需资源，原始对话、附件和溯源留在资料区。
-- [ ] T020 [US2] 在分析 Skill 中规定 AI 使用现有文件工具生成 `skills/<技能名>/SKILL.md` 与所需相对资源。`name` 匹配目录名，`description` 表达使用情境。核对产物目录可独立复制且正文资源在目录内可读。父代理依据 T019 在同一协调范围内检查版本并采纳目录，过期候选保留核查，当前目录保持有效，依赖 T019。
-- [ ] T021 [US2] 编写 `packages/skills/src/profile/conversation-analysis/SKILL.md`，由独立子代理消费已确认特点并形成带情境的规则及一份协作 Skill 的独立候选，由父代理按 T019/T020 核验并采纳；在 `packages/skills/src/profile/collection.config.ts` 启用提炼和分析入口，验收三份流程 Skill 的触发、输入、产物及资源各自独立，派发失败或未确认回传仍可用当前产物，依赖 T017～T020。
-- [ ] T022 [US2] 按 `specs/skills/002-conversation-to-skill/quickstart.md` 先按最终入口门禁刷新并证明父/子代理真实读取 T017/T021 的三份最终流程安装来源，再完成两个项目的生成、三组派发数及主会话子代理工具详情回归、两个父会话的共享规则并发采纳和便携消费，在 `specs/skills/002-conversation-to-skill/analysis/skill-portability.md` 保存真实证据；用 `skills-ref validate <生成目录>` 或等价检查核验格式，再由使用者将同一目录带往另一隔离项目，让兼容代理仅凭该目录发现、读取并应用代表性规则；宿主缺失或无人完成实际消费时保留未验，不以格式通过替代 SC-006。
+- [x] T018 [P] [US2] 用隔离会话验证已有合格特点足以修订规则、本轮无待提炼证据时，父代理使用已有工具实际派发 `0/1`。在 `specs/skills/002-conversation-to-skill/analysis/analysis-dispatch.md` 注明候选安装来源并保存独立分析子线程、输入版本、回传、读回和主会话工具详情原值、顺序及缺口。T022 复验最终来源，材料不足时等待，失败时保留当前产物。 [实施方案](implementation/T018.md) · [隔离验收](analysis/analysis-dispatch.md)
+- [x] T019 [P] [US2] 在分析 Skill 中定义怎样用已有工具保存带适用情境的规则、与特点的多对多关联及当前版本。用隔离样例先取得并发采纳失败基线，再实际核对版本核对及采纳能在同一次写入协调内完成。两父会话从同版回传时最多一项按原版成功，过期候选保留可核查，较新结果可回查，部分失败只报告实际已确认结果。便携目录交付规则与所需资源，原始对话、附件和溯源留在资料区。 [实施与验收](implementation/T019.md)
+- [x] T020 [US2] 在分析 Skill 中规定 AI 使用现有文件工具生成 `skills/<技能名>/SKILL.md` 与所需相对资源。`name` 匹配目录名，`description` 表达使用情境。核对产物目录可独立复制且正文资源在目录内可读。父代理依据 T019 在同一协调范围内检查版本并采纳目录，过期候选保留核查，当前目录保持有效，依赖 T019。 [实施与验收](implementation/T020.md)
+- [x] T021 [US2] 编写 `packages/skills/src/profile/conversation-recording/references/analysis/workflow.md`，由独立子代理消费已确认特点并形成带情境的规则及一份协作 Skill 的独立候选，由父代理按 T019/T020 核验并采纳；由记录 Skill 的入口链接提炼和分析流程，验收同一安装副本内各流程的触发、输入、产物及资源，派发失败或未确认回传仍可用当前产物，依赖 T017～T020。 [实施与验收](implementation/T021.md)
+- [ ] T022 [US2] 按 `specs/skills/002-conversation-to-skill/quickstart.md` 先按最终入口门禁刷新并证明父/子代理真实读取 T017/T021 的记录 Skill 最终安装副本及三个流程，再完成两个项目的生成、三组派发数及主会话子代理工具详情回归、两个父会话的共享规则并发采纳和便携消费，在 `specs/skills/002-conversation-to-skill/analysis/skill-portability.md` 保存真实证据；用 `skills-ref validate <生成目录>` 或等价检查核验格式，再由使用者将同一目录带往另一隔离项目，让兼容代理仅凭该目录发现、读取并应用代表性规则；宿主缺失或无人完成实际消费时保留未验，不以格式通过替代 SC-006。
 
 ## Phase 5：US3 删除规则并允许以后重新形成（P3）
 
@@ -97,7 +97,7 @@
 **独立验收**：准备两条规则、一项独占和一项共享特点，删除一条、接收旧分析回传，再发起有足够证据的新提炼与分析；逐项比对目录、关系和原始对话/附件。依赖 US2 的有效规则与版本契约；维护回归可从已确认特点及规则开始。覆盖 SC-007。
 
 - [ ] T023 [US3] 用隔离材料建立可重复的删除回归，核对当前规则和独占关联清理、共享特点及原始资料完整、旧回传保留当前删除结果、用已有或新增合格资料可重新生成规则。覆盖两父会话分析与删除交错，以及版本检查在写入协调之外时会回退较新规则、依据和目录的反例。
-- [ ] T024 [US3] 在 `packages/skills/src/profile/conversation-analysis/SKILL.md` 说明 AI 直接使用现有工具按当前关联删除规则和独占特点、清除失效关联、刷新便携产物，并说明失败恢复。删除采用 T019 同一写入协调并推进版本。验收 T023 的删除和共享保护用例，原始对话和共享特点仍可用，依赖 T019/T020/T023。
+- [ ] T024 [US3] 在 `packages/skills/src/profile/conversation-recording/references/analysis/workflow.md` 说明 AI 直接使用现有工具按当前关联删除规则和独占特点、清除失效关联、刷新便携产物，并说明失败恢复。删除采用 T019 同一写入协调并推进版本。验收 T023 的删除和共享保护用例，原始对话和共享特点仍可用，依赖 T019/T020/T023。
 - [ ] T025 [US3] 在分析 Skill 中规定 AI 在同一共享写入协调内核对版本与当前删除决定后再采纳规则、关联及目录。用 T023 的迟到回传用例验证旧结果保留当前删除决定，过期候选保留来源并核对最新材料，后续合格处理仍可自然重新形成规则，依赖 T024。
 - [ ] T026 [US3] 在 `specs/skills/002-conversation-to-skill/analysis/rule-maintenance.md` 先按最终入口门禁刷新 T024/T025 修改后的最终流程安装副本，保存版本/快照、完整正文/附件、父/子代理真实读取与复验，再记录两个父会话分析与删除交错、迟到旧回传及随后新提炼/分析证据，核对独占清理、共享/原始附件完整性和规则再次形成；实际父子代理链与 T023 回归均通过才认可维护闭环，依赖 T025。
 
@@ -120,7 +120,7 @@
 
 **目标**：确认各故事实际结果和局限，最后清理开发过程产物，保护正式交付及证据。
 
-- [ ] T030 在 `specs/skills/002-conversation-to-skill/analysis/verification.md` 汇总三份流程 Skill 及最终协作 Skill 的格式、文档资源、故事证据及 FR/SC 覆盖。核对最终来源与 T035/T038/T039/T022/T026 消费快照一致，有变化先刷新并复验。运行现有隔离样例回归 `node --test packages/skills/tests/distribution/conversation-sandbox.test.mjs`、`pnpm --filter @foundry/skills lint`、`pnpm --filter @foundry/skills check-types` 和适用的既有测试。涉及交付配置则构建并核对真实清单。分别记录真实证据、失败、缺前置和未运行。
+- [ ] T030 在 `specs/skills/002-conversation-to-skill/analysis/verification.md` 汇总记录 Skill 及最终协作 Skill 的格式、文档资源、故事证据及 FR/SC 覆盖。核对最终来源与 T035/T038/T039/T022/T026 消费快照一致，有变化先刷新并复验。运行现有隔离样例回归 `node --test packages/skills/tests/distribution/conversation-sandbox.test.mjs`、`pnpm --filter @foundry/skills lint`、`pnpm --filter @foundry/skills check-types` 和适用的既有测试。涉及交付配置则构建并核对真实清单。分别记录真实证据、失败、缺前置和未运行。
 - [ ] T031 在 `specs/skills/002-conversation-to-skill/quickstart.md` 和 `specs/skills/002-conversation-to-skill/analysis/spec-analysis/README.md` 核对交付方式、实测宿主版本、恢复及维护操作、原始资料边界和仍缺验收；引用真实原 Task 与证据，不在分析或 MVU 建立工程状态副本，不以 agent 演练冒充真实用户消费或结案批准，依赖 T030。
 - [ ] T032 在实现及必要验证完成后、整体结案前，核查 `packages/skills/src/profile/`、`packages/skills/tests/conversation-workflow/`、隔离候选接入及 `specs/skills/002-conversation-to-skill/` 的临时文件、失效代码/注释、文档段落、迁移/进度说明及试验产物，在 `specs/skills/002-conversation-to-skill/analysis/cleanup.md` 保存原 Task 清理证据；结合调用、导出/配置、历史和适用测试说明处置依据，保护正式交付、有效治理、历史事实、验收证据、复用探针骨架和引用，用途不明项保留并记路径/符号或标题、原因及后续条件，无须清理也记录核查结果；其余应清理项处理完且必要检查/引用有效后才可完成；未处理应清理项、保存或必要验证失败、引用受损时不得勾选，清理完成不自动满足其他结案条件或用户批准，清理改变最终流程来源时按最终入口门禁刷新、读取并复验受影响流程后才能完成，依赖 T030/T031。
 
@@ -143,6 +143,8 @@ T033 安装交接 → T015～T022 → T023～T026 → T030 → T031 → T032
 图示为推荐顺序，Task 正文中的依赖是最低前置。按用户确认先撤下旧入口，T014 保留新记录独立验收。T033 将当前工作区安装交接后，手动验收和 US2 的隔离工作可并行。US3 依赖带溯源和版本的分析产物。旧影子画像数据保留为历史依据，首次提炼使用新流程确认的记录。
 
 2026-11-24，用户要求先留在第一里程碑。本轮已将记录改版与同名附件验收安排在该里程碑（T034/T035）。第二里程碑「提炼」和 T015 暂缓启动，后续时点由用户安排。
+
+2026-11-28，T033 工作区安装交接补验后，用户确认启动 T015，受控派发及回传已完成隔离验收。 [T015 验收](analysis/extraction-dispatch.md)
 
 测试或探针写在对应实现前，验证真实失败或待证假设，再实施并复验；探针通过只证明对应技术前置，业务验收仍独立完成。技术前置失败只阻止受影响下游，保留已证实骨架；接口或覆盖范围需实质调整时回到方案讨论。
 
