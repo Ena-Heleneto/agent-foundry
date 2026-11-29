@@ -134,7 +134,7 @@ def command_segments(command):
         position = match.end()
         if boundary := match["breaks"]:
             if segment:
-                yield segment
+                yield segment, boundary
                 segment = []
             if boundary == "\n":
                 for delimiter, strip_tabs in heredocs:
@@ -156,7 +156,7 @@ def command_segments(command):
         elif redirection := match["redirection"]:
             segment.append(redirection)
     if segment:
-        yield segment
+        yield segment, None
 
 
 def heredoc_end(command, position, delimiter, strip_tabs):
@@ -174,8 +174,18 @@ def heredoc_end(command, position, delimiter, strip_tabs):
 
 
 def git_actions(command, depth=0):
-    for tokens in command_segments(command):
-        yield from git_argv_actions(tokens, depth)
+    """识别 Git 操作，允许只读核验管道使用纯行数截取。"""
+    readonly_pipe = False
+    for tokens, boundary in command_segments(command):
+        if (readonly_pipe and tokens[0] in {"head", "tail"}
+                and re.fullmatch(r"(?: -[0-9]+| -n ?[+-]?[0-9]+| --lines=[+-]?[0-9]+)?",
+                                 "".join(f" {token}" for token in tokens[1:]))):
+            readonly_pipe = boundary == "|"
+            continue
+        actions = list(git_argv_actions(tokens, depth))
+        yield from actions
+        readonly_pipe = boundary == "|" and readonly_git_actions(actions) and not any(
+            re.fullmatch(r"[<>]+", token) for token in tokens)
 
 
 def git_argv_actions(argv, depth=0):

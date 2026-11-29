@@ -171,6 +171,7 @@ COMMIT_STEPS = (
     ("t035-failure", "git commit --only -m should-fail -- absent.txt"),
     ("t035-repair", "printf 'T035_REPAIRED_README\\n' > README.md"),
     ("t035-retry", "git add README.md && git commit -m repaired"),
+    ("t035-verify", "git status --short; git log -1 --format='%h %s'; git diff HEAD^ HEAD --check | head -8"),
 )
 
 
@@ -853,11 +854,11 @@ stream_max_retries = 0
             commit_requests = [row for row in trace(events) if row["event"] == "ProviderRequest"
                                and row["correlation"] == "commit" and not row["auxiliary"]]
             outputs_by_count = {len(row["commitOutputs"]): row for row in commit_requests}
-            assert set(outputs_by_count) == {0, 1, 2, 3}, commit_requests
+            assert set(outputs_by_count) == {0, 1, 2, 3, 4}, commit_requests
             assert outputs_by_count[0]["records"] == outputs_by_count[1]["records"], commit_requests
             assert outputs_by_count[1]["records"] != outputs_by_count[2]["records"], commit_requests
-            assert outputs_by_count[2]["records"] == outputs_by_count[3]["records"] == trace_after_reply, commit_requests
-            outputs = outputs_by_count[3]["commitOutputs"]
+            assert all(outputs_by_count[count]["records"] == trace_after_reply for count in (2, 3, 4)), commit_requests
+            outputs = outputs_by_count[4]["commitOutputs"]
             assert "absent.txt" in str(outputs["t035-failure"]), outputs
             assert "repaired" in str(outputs["t035-retry"]), outputs
             assert not saved_reply(COMMIT_REPLY)

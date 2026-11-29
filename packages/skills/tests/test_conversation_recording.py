@@ -1043,10 +1043,11 @@ output.write_text(json.dumps({{"title": "合成标题"}}, ensure_ascii=False))
         self.callback("Stop", last_assistant_message="提交完成")
         self.assertEqual(self.record.read_bytes(), previous)
 
-    def test_multiline_native_verification_keeps_commit_reply_suppressed(self):
+    def test_multiline_native_verification_with_pipe_keeps_commit_reply_suppressed(self):
         self.install()
         commit = "set -e\ngit add README.md\ngit -c user.name=Fixture commit -qm retry"
-        verify = "git status --short\ngit log -1 --format=%s"
+        verify = ("git status --short; git log -1 --format='%h %s'; "
+                  "git diff HEAD^ HEAD --check | head -8 | tail -n 4")
         self.seed_turn(events=[self.tool_call(2, "commit", {"cmd": commit}),
                                self.native_command("exec-commit", commit, "成功重试"),
                                self.tool_output(4, "commit", "成功重试"),
@@ -1135,9 +1136,15 @@ output.write_text(json.dumps({{"title": "合成标题"}}, ensure_ascii=False))
               {"type": "event_msg", "payload": {"type": "item_completed", "item": {"type": "FileChange",
                "id": "edit", "status": "completed", "changes": {"README.md": {}}, "stdout": "", "stderr": ""}}},
               self.tool_output(6, "patch", "修复补丁回包")], "修复补丁回包"),
-            ([self.tool_call(4, "mixed", {"cmd": "printf repaired > README.md\ngit status --short"}),
-              self.native_command("exec-mixed", "printf repaired > README.md\ngit status --short", "修复核对"),
-              self.tool_output(6, "mixed", "修复核对回包")], "修复核对回包"),
+            *(
+                ([self.tool_call(4, "mixed", {"cmd": command}),
+                  self.native_command("exec-mixed", command, "修复核对"),
+                  self.tool_output(6, "mixed", label)], label)
+                for command, label in (
+                    ("printf repaired > README.md\ngit status --short", "修复核对回包"),
+                    ("git diff --check | head -8 > README.md", "管道写入回包"),
+                )
+            ),
         ):
             with self.subTest(label=label):
                 # 每个子例用独立轮次；宿主完成事件也使用相同轮次标识。
