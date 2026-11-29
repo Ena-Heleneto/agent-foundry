@@ -126,6 +126,9 @@
 
 ## 依赖与实际执行顺序
 
+- **里程碑 1「影子协议」｜实装测试。** 在当前工作区日常使用，观察首条原话、最终回复、标题目录、子代理时间线及详情链接。 [试用步骤](quickstart.md#当前工作区安装与手动试用)
+- **里程碑 2「提炼」｜并行推进。** 从 T022 继续正式安装入口和业务链路验收。生成协作 Skill 后，交接跨项目试用。 [T022 实施方案](implementation/T022.md)
+
 T037 按用户确认的 P0 优先级完成修复，FR-008 和 SC-004 经正式本地安装来源在隔离仓库复验。 [用户优先级确认](requirements/raw/2026-11-26-recording-commit-skip-regression.md) · [复验](analysis/recording-acceptance.md#t037-正式本地安装复验)
 
 ```text
