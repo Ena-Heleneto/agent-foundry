@@ -257,7 +257,9 @@ class Provider(HostResponses):
         is_aux = "text" in request
         correlation = "unrecognized"
         resume_answer = next((answer for answer in RESUMES if answer in user_text), None)
-        if MATRIX_PROMPT in user_text:
+        if "为以下会话内容拟一个简短标题" in user_text:
+            correlation = "title"
+        elif MATRIX_PROMPT in user_text:
             correlation = "matrix"
         elif OUTSIDE_PROMPT in user_text:
             correlation = "outside"
@@ -306,6 +308,15 @@ class Provider(HostResponses):
             outputHasReadme=output is not None and README in json.dumps(output), promptAlreadySaved=prompt_saved,
             commitOutputs=commit_outputs if correlation == "commit" else {},
             records=records_snapshot(self.server.repo) if correlation == "commit" else {})
+        first_title = correlation == "title" and PROMPTS[0] in user_text
+        if correlation == "title":
+            log(self.server.events, event="TitleRequested", first=first_title,
+                promptAlreadySaved=any(PROMPTS[0] in path.read_text() for path in main_records(self.server.repo)))
+        if first_title:
+            deadline = time.monotonic() + 12
+            while not any(REPLIES[0] in path.read_text() for path in main_records(self.server.repo)):
+                assert time.monotonic() < deadline, "后台命名不能阻塞父轮回复落盘"
+                time.sleep(0.05)
         if correlation == "matrix" and not is_aux:
             outputs = {row["call_id"]: row.get("output") for row in request["input"]
                        if row.get("type") == "function_call_output" and row.get("call_id") in MATRIX_TOOL_IDS}
@@ -351,8 +362,11 @@ class Provider(HostResponses):
                       "matrix": MATRIX_REPLY, "outside": "T035_OUTSIDE_DONE", "foreign": "T035_FOREIGN_DONE",
                       "interrupted": PAUSED_REPLY, "continued": CONTINUED,
                       "writeFailure": WRITE_REPLY, "partialFailure": PARTIAL_REPLY,
-                      "parallel": PARALLEL_REPLY, "steer": STEER_REPLY}.get(correlation, "T035_OTHER_FINAL")
-            if is_aux:
+                      "parallel": PARALLEL_REPLY, "steer": STEER_REPLY,
+                      "title": '{"title":null}'}.get(correlation, "T035_OTHER_FINAL")
+            if first_title:
+                answer = '{"title":"T035 会话标题"}'
+            if is_aux and correlation != "title":
                 answer = "T035 AUXILIARY"
             item = {"id": item_id, "type": "message", "role": "assistant", "phase": "final_answer",
                     "content": [{"type": "output_text", "text": answer}]}
@@ -807,7 +821,7 @@ stream_max_retries = 0
         shell("send-keys", "-t", session, "Enter")
         wait(lambda: "gpt-5.4" in screen(), "信任后空白界面")
         hook_details = discovered()
-        assert len(hook_details) == len(actual_events) and all(hook["trustStatus"] == "trusted" and hook["enabled"] and
+        assert len(hook_details) == len(actual_events) + int(formal) and all(hook["trustStatus"] == "trusted" and hook["enabled"] and
                                               Path(hook["sourcePath"]) == hook_file for hook in hook_details)
         assert {hook["currentHash"] for hook in before_hooks} == {hook["currentHash"] for hook in hook_details}
         skill_discovery = discovered_skill()
@@ -823,6 +837,11 @@ stream_max_retries = 0
             wait(check, f"轮次 {number} 原话与回复读回")
             if formal:
                 reply_writes.append(saved_reply(answer).stat().st_mtime_ns)
+                if number == 1:
+                    wait(lambda: any(row["event"] == "TitleRequested" and row["first"] and row["promptAlreadySaved"]
+                                     for row in trace(events)), "原话落盘后启动独立后台命名")
+                    wait(lambda: any(path.parent.name == "T035 会话标题" and answer in path.read_text()
+                                     for path in main_records(repo)), "父轮保存后采用后台命名回包")
         commit_proof = None
         if formal:
             enter(COMMIT_PROMPT)
@@ -985,8 +1004,11 @@ def main():
         scratch = work / "scratch"
         state.mkdir()
         scratch.mkdir()
+        bin_directory = work / "bin"
+        bin_directory.mkdir()
+        (bin_directory / "codex").symlink_to(Path(binary).resolve())
         environment = {
-            "PATH": "/usr/bin:/bin",
+            "PATH": f"{bin_directory}:/usr/bin:/bin",
             "TERM": "xterm-256color",
             "LANG": "C.UTF-8",
             "CODEX_HOME": str(state),

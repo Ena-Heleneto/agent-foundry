@@ -13,6 +13,7 @@ from .record import (
     thread_index, title_basename, transcript_location, verify_scope, with_title_candidate, write_timeline,
 )
 from .timeline import AgentMessage, event_time, output_text
+from .title import recover_title_candidate
 
 
 TITLE_TASK_NAME = "recording_title"
@@ -246,6 +247,7 @@ def save_subagent_updates(scope, path, document, *, tool_messages=(), replies=()
 
 def recover_subagent_messages(scope, path, document, *, current_activity=False):
     """在安全的父回调补齐可证事件，跳过已保存的宿主身份。"""
+    document = recover_title_candidate(scope, path, document)
     if not current_activity and "foundry-agent-message" not in document:
         apply_title_directory(scope, path, document)
         return

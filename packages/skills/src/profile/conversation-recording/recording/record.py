@@ -18,7 +18,7 @@ from urllib.parse import quote
 from uuid import UUID
 
 from .events import redacted
-from .timeline import MessageSpan, SEPARATOR as MESSAGE_SEPARATOR, agent_block, decode_agent, order_timeline
+from .timeline import MessageSpan, SEPARATOR as GROUP_SEPARATOR, agent_block, decode_agent, order_timeline
 
 
 TURN_HEADER = re.compile(r"^(?:(> \*\*)|## )(\d{4}-\d{2}-\d{2})(?(1)\*\*) <!-- turn-([\da-f-]{36}) -->\n", re.M)
@@ -575,7 +575,7 @@ def detail_blocks(document):
         if fence:
             if line == fence:
                 fence = None
-        elif re.fullmatch(r"~{3,}text", line):
+        elif re.fullmatch(r"(?:~{3,}|`{3,})text", line):
             fence = line.removesuffix("text")
         elif match := DETAIL_EVENT.fullmatch(line):
             starts.append((offset, match[2], match[1] == "event"))
@@ -660,8 +660,7 @@ class TurnRecord:
         if self.legacy:
             self.text += quoted(label, value)
         else:
-            separator = MESSAGE_SEPARATOR if self.messages else "\n"
-            self.text += (f"{separator}<!-- foundry-message {label} {len(value)} -->\n"
+            self.text += (f"\n<!-- foundry-message {label} {len(value)} -->\n"
                           f"\n### {MESSAGE_TITLES[label]}\n\n{value}\n")
         self.messages.append((label, value))
 
@@ -717,10 +716,11 @@ def write_timeline(scope, path, document, agent_messages=()):
         blocks = []
         for note, value in agent_messages:
             if note.identity not in known:
-                blocks.append(MESSAGE_SEPARATOR + agent_block(note, value))
+                blocks.append("\n" + agent_block(note, value))
                 known.add(note.identity)
         end = messages[-1].end
         document = document[:end] + "".join(blocks) + document[end:]
+    document = format_group_separators(document)
     if "foundry-agent-message" in document:
         turns, messages, _ = record_sections(document)
         document = order_timeline(scope.transcript, document, turns, messages)
@@ -737,8 +737,8 @@ def modernize_last_turn(path, document, turns):
     if len(links) > 1 or any(line.strip() not in ("", ">") for line in rest.splitlines()):
         raise ValueError("旧轮次含无法安全转换的内容")
     prefix = document[:start]
-    if len(turns) > 1 and not prefix.endswith(MESSAGE_SEPARATOR):
-        prefix += MESSAGE_SEPARATOR
+    if len(turns) > 1 and not prefix.endswith(GROUP_SEPARATOR):
+        prefix += GROUP_SEPARATOR
     turn = TurnRecord(path, prefix, f"## {heading[2]} <!-- turn-{heading[3]} -->\n", "", [])
     for label, text in LEGACY_MESSAGE.findall(body):
         turn.append(label, text.replace("\n>   ", "\n"))
@@ -753,8 +753,8 @@ def record_sections(document):
         position = match.end()
         if heading := TURN_HEADER.fullmatch(match[0]):
             start = match.start()
-            if turns and not heading[1] and document.endswith(MESSAGE_SEPARATOR, 0, start):
-                start -= len(MESSAGE_SEPARATOR)
+            if turns and not heading[1] and document.endswith(GROUP_SEPARATOR, 0, start):
+                start -= len(GROUP_SEPARATOR)
             turns.append((start, match.start(), heading))
         elif (header := MESSAGE_HEADER.fullmatch(match[0])) or (header := AGENT_MESSAGE_HEADER.fullmatch(match[0])):
             if not turns or turns[-1][2][1]:
@@ -775,13 +775,32 @@ def record_sections(document):
     return turns, messages, links
 
 
+def format_group_separators(document):
+    """仅调整有记录标记的外层分隔，保留消息原文及详情。"""
+    turns, messages, _ = record_sections(document)
+    edits = []
+    boundaries = iter(turns[1:])
+    boundary = next(boundaries, None)
+    for before, after in zip(messages, messages[1:]):
+        while boundary is not None and boundary[0] <= before.start:
+            boundary = next(boundaries, None)
+        if (boundary is None or boundary[0] > after.start) and document[before.end:after.start] == GROUP_SEPARATOR:
+            edits.append((before.end, after.start, "\n"))
+    for start, heading_start, heading in turns[1:]:
+        if start == heading_start and not heading[1] and document[start - 1:start] == "\n":
+            edits.append((start, start, GROUP_SEPARATOR))
+    for start, end, replacement in sorted(edits, reverse=True):
+        document = document[:start] + replacement + document[end:]
+    return document
+
+
 def open_turn(scope):
     """找到本轮，保留旧格式及其他轮次的原始字节。"""
     path, current = find_record(scope)
     turns, messages, links = record_sections(current)
     index = next((i for i, (_, _, heading) in enumerate(turns) if heading[3] == scope.turn), None)
     if index is None:
-        separator = MESSAGE_SEPARATOR if turns else "\n"
+        separator = GROUP_SEPARATOR if turns else "\n"
         return TurnRecord(path, current + separator, f"## {scope.date} <!-- turn-{scope.turn} -->\n", "", [])
 
     _, start, heading = turns[index]
@@ -842,7 +861,7 @@ def session_lock(scope):
             os.close(project)
 
 
-def run_hook(event_name, handle, *, cwd=None):
+def run_hook(event_name, handle, *, cwd=None, allow_idle=False):
     """接收指定的 Codex 事件，核验归属并报告记录缺口。"""
     data = json.load(sys.stdin)
     if data.get("hook_event_name") != event_name:
@@ -851,7 +870,7 @@ def run_hook(event_name, handle, *, cwd=None):
     project = Path(__file__).resolve().parents[4]
     try:
         scope = verify_scope(project, data, Path(data["cwd"]) if cwd is None else cwd,
-                             allow_idle=event_name == "SubagentStop")
+                             allow_idle=allow_idle or event_name == "SubagentStop")
         if scope is not None:
             handle(scope, data)
     except (KeyError, ValueError, TypeError, OSError, sqlite3.Error) as error:

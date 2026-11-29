@@ -5,7 +5,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -E -B /home/by152/workspace/ena/agent-foundry/feature/init/.agents/skills/conversation-recording/scripts/user_prompt_submit.py 738cbe5afa0c8a80cbce5b8a5b82afd59830d187233b0ea0082d34bfe2a901e2"
+            "command": "python3 -E -B /home/by152/workspace/ena/agent-foundry/feature/init/.agents/skills/conversation-recording/scripts/user_prompt_submit.py c365ae4d855bea842f0a823f3c94bcd3d9f20779782aed54b4c900bf1ef38dc2"
+          },
+          {
+            "type": "command",
+            "command": "python3 -E -B /home/by152/workspace/ena/agent-foundry/feature/init/.agents/skills/conversation-recording/scripts/title_prompt.py c365ae4d855bea842f0a823f3c94bcd3d9f20779782aed54b4c900bf1ef38dc2",
+            "async": true
           }
         ]
       }
@@ -15,7 +20,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -E -B /home/by152/workspace/ena/agent-foundry/feature/init/.agents/skills/conversation-recording/scripts/stop.py 738cbe5afa0c8a80cbce5b8a5b82afd59830d187233b0ea0082d34bfe2a901e2"
+            "command": "python3 -E -B /home/by152/workspace/ena/agent-foundry/feature/init/.agents/skills/conversation-recording/scripts/stop.py c365ae4d855bea842f0a823f3c94bcd3d9f20779782aed54b4c900bf1ef38dc2"
           }
         ]
       }
@@ -25,7 +30,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -E -B /home/by152/workspace/ena/agent-foundry/feature/init/.agents/skills/conversation-recording/scripts/subagent_stop.py 738cbe5afa0c8a80cbce5b8a5b82afd59830d187233b0ea0082d34bfe2a901e2"
+            "command": "python3 -E -B /home/by152/workspace/ena/agent-foundry/feature/init/.agents/skills/conversation-recording/scripts/subagent_stop.py c365ae4d855bea842f0a823f3c94bcd3d9f20779782aed54b4c900bf1ef38dc2"
           }
         ]
       }
@@ -35,7 +40,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -E -B /home/by152/workspace/ena/agent-foundry/feature/init/.agents/skills/conversation-recording/scripts/post_tool_use.py 738cbe5afa0c8a80cbce5b8a5b82afd59830d187233b0ea0082d34bfe2a901e2"
+            "command": "python3 -E -B /home/by152/workspace/ena/agent-foundry/feature/init/.agents/skills/conversation-recording/scripts/post_tool_use.py c365ae4d855bea842f0a823f3c94bcd3d9f20779782aed54b4c900bf1ef38dc2"
           }
         ]
       }

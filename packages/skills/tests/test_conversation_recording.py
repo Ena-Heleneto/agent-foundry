@@ -1,6 +1,7 @@
 """验证主线记录安装、宿主范围判定及项目内首末轮落盘。"""
 
 from base64 import b64encode
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 import json
 import os
@@ -55,11 +56,11 @@ class ConversationRecordingTest(unittest.TestCase):
             index.execute("DELETE FROM thread_turns WHERE thread_id = ?", (self.session,))
             index.execute("INSERT INTO thread_turns VALUES (?, ?, 'inProgress', ?)", (self.session, self.turn, len(first)))
 
-    def callback(self, event, **values):
+    def callback(self, event, *, handler=0, **values):
         hooks = json.loads(self.hooks.read_text())["hooks"]
         self.assertIn(event, hooks, f"安装应登记 {event}")
         groups = hooks[event]
-        cmd = groups[-1]["hooks"][0]["command"]
+        cmd = groups[-1]["hooks"][handler]["command"]
         data = {"hook_event_name": event, "session_id": self.session, "turn_id": self.turn,
                 "cwd": str(self.repo), "transcript_path": str(self.transcript), **values}
         result = subprocess.run(["bash", "-c", cmd], input=json.dumps(data), cwd=self.repo, env=self.env,
@@ -75,10 +76,13 @@ class ConversationRecordingTest(unittest.TestCase):
         self.assertEqual(hooks["Stop"][0], self.other_hook)
         self.assertEqual(len(hooks["UserPromptSubmit"]), 1)
         self.assertEqual(len(hooks["Stop"]), 2)
+        prompt_handlers = hooks["UserPromptSubmit"][0]["hooks"]
+        self.assertEqual([handler.get("async", False) for handler in prompt_handlers], [False, True])
+        self.assertEqual(Path(shlex.split(prompt_handlers[1]["command"])[3]).name, "title_prompt.py")
         skill = self.repo / ".agents/skills/conversation-recording"
         self.assertTrue((skill / "SKILL.md").is_file())
         self.assertEqual({file.name for file in (skill / "scripts").iterdir()},
-                         {"user_prompt_submit.py", "post_tool_use.py", "stop.py", "subagent_stop.py"})
+                         {"user_prompt_submit.py", "title_prompt.py", "post_tool_use.py", "stop.py", "subagent_stop.py"})
         for event, script in (("UserPromptSubmit", "user_prompt_submit.py"),
                               ("PostToolUse", "post_tool_use.py"), ("Stop", "stop.py"),
                               ("SubagentStop", "subagent_stop.py")):
@@ -580,7 +584,7 @@ class ConversationRecordingTest(unittest.TestCase):
         offsets = [text.index(value) for value in ("主回复一", f"turn-{self.turn}", "第二轮用户", "主回复二",
                                                   "跨轮子代理回复")]
         self.assertEqual(offsets, sorted(offsets))
-        self.assertIn("\n---\n\n", text)
+        self.assertEqual(text.count("\n---\n\n"), 1)
         detail = self.record.parent / f"details/{first_turn}.md"
         self.assertTrue(detail.is_file())
         self.assertIn(f"[查看经过](details/{first_turn}.md)", text)
@@ -783,6 +787,42 @@ runpy.run_path(sys.argv[1] + "/scripts/subagent_stop.py", run_name="__main__")
         self.assertIn("第二行  ", data)
         self.assertFalse((self.record.parent / f"details/{self.turn}.md").exists())
 
+    def test_background_title_uses_saved_prompt_once_and_names_directory(self):
+        """通过已安装的两个入口验证本轮去重及后台结果采纳。"""
+        self.install()
+        self.seed_turn()
+        bin_path = self.root / "bin"
+        bin_path.mkdir()
+        command = bin_path / "codex"
+        calls = self.root / "naming-input"
+        command.write_text(f"""#!{sys.executable}
+import json, pathlib, sys
+with pathlib.Path({str(calls)!r}).open("a") as log:
+    log.write(sys.stdin.read() + "\\n")
+output = pathlib.Path(sys.argv[sys.argv.index("--output-last-message") + 1])
+output.write_text(json.dumps({{"title": "合成标题"}}, ensure_ascii=False))
+""")
+        command.chmod(0o755)
+        self.env["PATH"] = f"{bin_path}:{self.env['PATH']}"
+        prompt = "合成主题：核对目录记录"
+        self.callback("UserPromptSubmit", prompt=prompt)
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            launches = [workers.submit(self.callback, "UserPromptSubmit", handler=1, prompt=prompt)
+                        for _ in range(2)]
+            self.assertEqual([launch.result() for launch in launches], [{}, {}])
+        self.callback("UserPromptSubmit", handler=1, prompt=prompt)
+        self.assertTrue(self.record.is_file())
+        self.assertEqual(calls.read_text().count(prompt), 1)
+        self.callback("Stop", last_assistant_message="合成回复")
+        named = self.record.parent.with_name("合成标题") / self.record.name
+        self.assertFalse(self.record.exists())
+        self.assertIn("合成回复", named.read_text())
+        self.assertIn(prompt, named.read_text())
+        self.next_parent_turn("2026-11-27T12:00:00Z")
+        self.callback("UserPromptSubmit", prompt="续写")
+        self.callback("UserPromptSubmit", handler=1, prompt="续写")
+        self.assertNotIn("续写", calls.read_text())
+
     def test_message_layout_preserves_body_and_separates_supplement_and_resumed_turn(self):
         """安装版保存正文里的伪标题与标记，续写不重排也不重复。"""
         self.install()
@@ -807,14 +847,17 @@ runpy.run_path(sys.argv[1] + "/scripts/subagent_stop.py", run_name="__main__")
         saved = self.record.read_bytes().decode()
         self.callback("Stop", last_assistant_message=reply)
         self.assertEqual(self.record.read_bytes().decode(), saved)
-        self.assertIn(f"{prompt}\n\n---\n\n<!-- foundry-message 补充", saved)
-        self.assertIn(f"### 用户 · 补充\n\n{supplement}\n\n---\n\n<!-- foundry-message 回复", saved)
+        self.assertIn(f"{prompt}\n\n<!-- foundry-message 补充", saved)
+        self.assertIn(f"### 用户 · 补充\n\n{supplement}\n\n<!-- foundry-message 回复", saved)
         self.assertIn(f"### 主代理 · 回复\n\n{reply}", saved)
         self.assertIn("[查看经过](details/fake.md)", saved)
         link = f"details/{self.turn}.md"
         self.assertEqual(saved.count(f"[查看经过]({link})"), 1)
         self.assertTrue((self.record.parent / link).is_file())
 
+        # 模拟旧版组内横线，续写时只移除外层分隔。
+        historical = saved.replace(f"{prompt}\n\n<!--", f"{prompt}\n\n---\n\n<!--", 1)
+        self.record.write_bytes(historical.encode())
         self.turn = str(uuid4())
         self.seed_turn()
         self.callback("UserPromptSubmit", prompt="恢复后的首条")

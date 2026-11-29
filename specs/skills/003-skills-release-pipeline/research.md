@@ -34,7 +34,7 @@
 
 ## CI 交接与同目标顺序
 
-**决定** 在公共可复用工作流设置目标级并发组，queue: max，cancel-in-progress: false。构建、准备版本表、独立发布分工。同一运行的 artifacts 交接归档、安装入口与候选元数据，再交接更新索引及基准 ETag 或已确认缺失状态。发布作业显式复核文件摘要、字节、源码 SHA、发布标识和目标。构建与测试可检出候选源码。持有 R2 凭据的作业只运行当前受信工作流版本中的版本管理脚本。 [CI 制品](https://docs.github.com/en/actions/tutorials/store-and-share-data) · [GitHub 并发控制](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) · [复用工作流](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows)
+**决定** 由事件流水线统一编排四个可复用 job，并在发布流水线上按目标分组，覆盖定版读表到上传回读，沿用 queue: max 和 cancel-in-progress: false 的决策。首轮仅拆分文件和编排测试环境入口，跨 job 交接和并发行为随 step 实施取证。同一运行的 artifacts 交接归档、安装入口与候选元数据，再交接更新索引及基准 ETag 或已确认缺失状态。发布作业显式复核文件摘要、字节、源码 SHA、发布标识和目标。构建与测试可检出候选源码。持有 R2 凭据的作业只运行当前受信工作流版本中的版本管理脚本。 [CI 制品](https://docs.github.com/en/actions/tutorials/store-and-share-data) · [GitHub 并发控制](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) · [复用工作流](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows)
 
 **理由** GitHub 可将同组至多 100 个运行置于等待，满额后额外运行会被平台取消。完成顺序由实际队列和运行结果确定。只对上传作业加锁会给多个准备作业同读旧索引的窗口。跨 job 的制品传输摘要提示本身不足以阻止坏候选部署，需要硬失败的文件级核对。
 

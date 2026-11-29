@@ -27,7 +27,9 @@ flowchart TD
 
 版本表是安装器选包的依据。最后写表成功才登记新版本。ETag 是读取现有表时取得的对象标识，用它防止别人修改过的版本表被覆盖。
 
-**代码位置** [测试入口](../../../.github/workflows/skills-deploy-release.yml) · [现行门禁](../../../.github/workflows/skills-test.yml) · [版本插件](../../../packages/skills/build/plugins/vite-plugin-version/index.ts) · [公共工作流](../../../.github/workflows/skills-deploy-common.yml)
+**现有代码位置** [测试入口](../../../.github/workflows/skills-deploy-release.yml) · [现行门禁](../../../.github/workflows/skills-test.yml) · [版本插件](../../../packages/skills/build/plugins/vite-plugin-version/index.ts) · [公共工作流](../../../.github/workflows/skills-deploy-common.yml)
+
+目标流水线由事件入口依次调用测试、构建、定版和上传四个 job。下图展示后续 step 实施后的完整发布行为。 [发布契约](contracts/build-and-publish.md#入口配置与制品交接)
 
 ```mermaid
 flowchart TD
@@ -41,7 +43,7 @@ flowchart TD
     register["按缺失或源 ETag 条件写表"]
     proof["回读同次对象并记录证据"]
     fail["终止本次部署并记录失败步骤"]
-    tests --> queue --> build --> version --> read
+    queue --> tests --> build --> version --> read
     read -->|新表制品与源状态| archive --> entry --> register --> proof
     version -. 包内标识无效 .-> fail
     read -. 读取或验证失败 .-> fail

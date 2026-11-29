@@ -88,7 +88,7 @@
 - [x] T019 [P] [US2] 在分析 Skill 中定义怎样用已有工具保存带适用情境的规则、与特点的多对多关联及当前版本。用隔离样例先取得并发采纳失败基线，再实际核对版本核对及采纳能在同一次写入协调内完成。两父会话从同版回传时最多一项按原版成功，过期候选保留可核查，较新结果可回查，部分失败只报告实际已确认结果。便携目录交付规则与所需资源，原始对话、附件和溯源留在资料区。 [实施与验收](implementation/T019.md)
 - [x] T020 [US2] 在分析 Skill 中规定 AI 使用现有文件工具生成 `skills/<技能名>/SKILL.md` 与所需相对资源。`name` 匹配目录名，`description` 表达使用情境。核对产物目录可独立复制且正文资源在目录内可读。父代理依据 T019 在同一协调范围内检查版本并采纳目录，过期候选保留核查，当前目录保持有效，依赖 T019。 [实施与验收](implementation/T020.md)
 - [x] T021 [US2] 编写 `packages/skills/src/profile/conversation-recording/references/analysis/workflow.md`，由独立子代理消费已确认特点并形成带情境的规则及一份协作 Skill 的独立候选，由父代理按 T019/T020 核验并采纳；由记录 Skill 的入口链接提炼和分析流程，验收同一安装副本内各流程的触发、输入、产物及资源，派发失败或未确认回传仍可用当前产物，依赖 T017～T020。 [实施与验收](implementation/T021.md)
-- [ ] T022 [US2] 按 `specs/skills/002-conversation-to-skill/quickstart.md` 先按最终入口门禁刷新并证明父/子代理真实读取 T017/T021 的记录 Skill 最终安装副本及三个流程，再完成两个项目的生成、三组派发数及主会话子代理工具详情回归、两个父会话的共享规则并发采纳和便携消费，在 `specs/skills/002-conversation-to-skill/analysis/skill-portability.md` 保存真实证据；用 `skills-ref validate <生成目录>` 或等价检查核验格式，再由使用者将同一目录带往另一隔离项目，让兼容代理仅凭该目录发现、读取并应用代表性规则；宿主缺失或无人完成实际消费时保留未验，不以格式通过替代 SC-006。
+- [ ] T022 [US2] 按 `specs/skills/002-conversation-to-skill/quickstart.md` 先按最终入口门禁刷新并证明父/子代理真实读取 T017/T021 的记录 Skill 最终安装副本及三个流程，再完成两个项目的生成、三组派发数及主会话子代理工具详情回归、两个父会话的共享规则并发采纳和便携消费，在 `specs/skills/002-conversation-to-skill/analysis/skill-portability.md` 保存真实证据；用 `skills-ref validate <生成目录>` 或等价检查核验格式，再由使用者将同一目录带往另一隔离项目，让兼容代理仅凭该目录发现、读取并应用代表性规则；宿主缺失或无人完成实际消费时保留未验，不以格式通过替代 SC-006。 [实施方案](implementation/T022.md)
 
 ## Phase 5：US3 删除规则并允许以后重新形成（P3）
 

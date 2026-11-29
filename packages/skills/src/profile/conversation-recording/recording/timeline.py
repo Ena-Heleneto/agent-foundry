@@ -164,9 +164,9 @@ def order_timeline(transcript, document, turns, messages):
         ordered = ordered_group(target, started[turn], known[turn])
         if ordered == spans:
             continue
-        if any(document[before.end:after.start] != SEPARATOR for before, after in zip(spans, spans[1:])):
+        if any(document[before.end:after.start] != "\n" for before, after in zip(spans, spans[1:])):
             raise ValueError("主记录含无法安全重排的消息分隔")
-        replacement = SEPARATOR.join(document[span.start:span.end] for span in ordered)
+        replacement = "\n".join(document[span.start:span.end] for span in ordered)
         replacements.append((spans[0].start, spans[-1].end, replacement))
     for start, end, replacement in sorted(replacements, reverse=True):
         document = document[:start] + replacement + document[end:]

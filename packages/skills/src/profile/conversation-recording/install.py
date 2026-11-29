@@ -21,6 +21,7 @@ NAME = "conversation-recording"
 MANIFEST = ".foundry-recording-install.json"
 LEGACY_FINGERPRINT = "1b47e30c91a71b2221298b94570b25e43c9175f19c06c1683a5942a8a89fbd55"
 # Codex 事件名映射到安装目录 scripts/ 下的命令入口。
+TITLE_SCRIPT = "title_prompt.py"
 HOOK_SCRIPTS = {
     "UserPromptSubmit": "user_prompt_submit.py",
     "PostToolUse": "post_tool_use.py",
@@ -61,7 +62,9 @@ def registration(target, previous, config, fingerprint):
     for event, script in HOOK_SCRIPTS.items():
         command = shlex.join(["python3", "-E", "-B", str(target / "scripts" / script), fingerprint])
         owned[event] = {"hooks": [{"type": "command", "command": command}]}
-    entrypoints = {f"{NAME}/scripts/{script}" for script in HOOK_SCRIPTS.values()}
+    title_command = shlex.join(["python3", "-E", "-B", str(target / "scripts" / TITLE_SCRIPT), fingerprint])
+    owned["UserPromptSubmit"]["hooks"].append({"type": "command", "command": title_command, "async": True})
+    entrypoints = {f"{NAME}/scripts/{script}" for script in (*HOOK_SCRIPTS.values(), TITLE_SCRIPT)}
     # 升级时也识别旧版共用入口，保护已被手动修改的旧定义。
     entrypoints.add(f"{NAME}/scripts/record.py")
     for event in set(previous) | set(owned):
