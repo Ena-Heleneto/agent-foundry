@@ -1,0 +1,23 @@
+name: skills-job-test
+
+on:
+  workflow_call:
+    outputs:
+      passed:
+        description: 测试占位结果
+        value: ${{ jobs.test.outputs.passed }}
+
+permissions: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    outputs:
+      passed: ${{ steps.gate.outputs.passed }}
+    steps:
+      - name: 生成测试占位结果
+        id: gate
+        shell: bash
+        run: |
+          printf '%s\n' 'passed=true' >> "$GITHUB_OUTPUT"
+          printf '%s\n' '测试占位通过，三组门禁待接入。' >> "$GITHUB_STEP_SUMMARY"

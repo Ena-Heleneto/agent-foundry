@@ -108,7 +108,7 @@ def install(project, source):
     same_location = source == target
     files = inventory(source)
     required = {"SKILL.md", "install.py", "recording/__init__.py", "recording/events.py", "recording/record.py",
-                "recording/subagents.py", "recording/timeline.py"}
+                "recording/markdown.py", "recording/subagents.py", "recording/timeline.py"}
     required.update(f"scripts/{script}" for script in HOOK_SCRIPTS.values())
     if not required <= files.keys():
         raise ValueError("主线 Skill 安装材料不完整")

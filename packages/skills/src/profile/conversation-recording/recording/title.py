@@ -2,7 +2,7 @@
 
 import json
 
-from .record import atomic_write, read_directory_metadata, title_basename, with_title_candidate
+from .record import atomic_write, read_directory_metadata, save_main_record, title_basename, with_title_candidate
 
 
 def title_state(scope):
@@ -39,5 +39,5 @@ def recover_title_candidate(scope, path, document):
         "title": pending["title"], "parentTurn": pending["turn"], "dispatchCall": pending["task"],
     })
     if updated != document:
-        atomic_write(path, updated)
+        return save_main_record(scope.project, path, updated)
     return updated

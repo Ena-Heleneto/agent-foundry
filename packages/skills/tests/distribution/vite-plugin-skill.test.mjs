@@ -159,9 +159,9 @@ test('普通附件保持字节且禁用技能的链接不阻止构建', (t) => {
   const result = buildSkills(fixture.root)
   assert.ifError(result.error)
   assert.equal(result.status, 0, result.stderr)
-  assert.equal(readFileSync(join(fixture.output, 'skill/workflow/sample/SKILL.md'), 'utf8'), '# 示例技能\n')
-  assert.deepEqual(readFileSync(join(fixture.output, 'skill/workflow/sample/references/中文 附件.bin')), Buffer.from([0, 255, 128, 10]))
-  assert.equal(existsSync(join(fixture.output, 'skill/workflow/disabled')), false)
+  assert.equal(readFileSync(join(fixture.output, 'core/payload/skill/workflow/sample/SKILL.md'), 'utf8'), '# 示例技能\n')
+  assert.deepEqual(readFileSync(join(fixture.output, 'core/payload/skill/workflow/sample/references/中文 附件.bin')), Buffer.from([0, 255, 128, 10]))
+  assert.equal(existsSync(join(fixture.output, 'core/payload/skill/workflow/disabled')), false)
 })
 
 test('自定义输出目录同时接收入口、技能正文和附件', (t) => {
@@ -183,9 +183,26 @@ test('自定义输出目录同时接收入口、技能正文和附件', (t) => {
      * 相对目标以测试项目根为基准，绝对目标直接使用。
      */
     const output = resolve(fixture.root, outDir)
-    assert.ok(existsSync(join(output, 'curl/install.sh')))
-    assert.equal(readFileSync(join(output, 'skill/workflow/sample/SKILL.md'), 'utf8'), '# 示例技能\n')
-    assert.equal(readFileSync(join(output, 'skill/workflow/sample/references/示例 附件.txt'), 'utf8'), '附件内容\n')
+    assert.deepEqual(readdirSync(output).sort(), ['core', 'docs'])
+    assert.deepEqual(readdirSync(join(output, 'core')).sort(), ['VERSION', 'install.sh', 'payload', 'payload.gz'])
+    assert.deepEqual(readdirSync(join(output, 'core/payload')).sort(), ['engine', 'skill'])
+    assert.ok(existsSync(join(output, 'core/install.sh')))
+    assert.equal(readFileSync(join(output, 'core/payload/skill/workflow/sample/SKILL.md'), 'utf8'), '# 示例技能\n')
+    assert.equal(readFileSync(join(output, 'core/payload/skill/workflow/sample/references/示例 附件.txt'), 'utf8'), '附件内容\n')
+    /**
+     * 归档中的附件与展开目录保持同一相对路径和字节。
+     */
+    const attachment = spawnSync('tar', ['-xOzf', join(output, 'core/payload.gz'), 'skill/workflow/sample/references/示例 附件.txt'], { encoding: 'utf8' })
+    assert.ifError(attachment.error)
+    assert.equal(attachment.status, 0, attachment.stderr)
+    assert.equal(attachment.stdout, '附件内容\n')
+    /**
+     * 归档启动目录限定为 payload，成员沿用引擎和技能的包内路径。
+     */
+    const listing = spawnSync('tar', ['-tzf', join(output, 'core/payload.gz')], { encoding: 'utf8' })
+    assert.ifError(listing.error)
+    assert.equal(listing.status, 0, listing.stderr)
+    assert.ok(listing.stdout.trimEnd().split('\n').every(name => /^(?:engine|skill)\//u.test(name)), listing.stdout)
     assert.deepEqual(readdirSync(fixture.output), ['previous.txt'])
     assert.equal(readFileSync(join(fixture.output, 'previous.txt'), 'utf8'), '上一轮产物\n')
   }
@@ -205,7 +222,7 @@ test('真实构建交付压缩的 curl 入口及可选隐匿脚本', (t) => {
   /**
    * curl 入口产物使用源脚本压缩后的内容。
    */
-  const curlScript = readFileSync(join(fixture.output, 'curl/install.sh'), 'utf8')
+  const curlScript = readFileSync(join(fixture.output, 'core/install.sh'), 'utf8')
   /**
    * 从实际安装源独立计算期望产物。
    */
@@ -216,7 +233,7 @@ test('真实构建交付压缩的 curl 入口及可选隐匿脚本', (t) => {
   /**
    * 用脚本实际输出验证协议、候选及新的包内位置。
    */
-  const hiddenScript = readFileSync(join(fixture.output, 'engine/script/hidden-install.sh'), 'utf8')
+  const hiddenScript = readFileSync(join(fixture.output, 'core/payload/engine/script/hidden-install.sh'), 'utf8')
   /**
    * 源脚本可以独立压缩，构建产物仅将其中的空候选列表替换为真实数据。
    */
@@ -238,9 +255,9 @@ test('真实构建交付压缩的 curl 入口及可选隐匿脚本', (t) => {
   const syntax = spawnSync('bash', ['-n'], { input: hiddenScript, encoding: 'utf8' })
   assert.ifError(syntax.error)
   assert.equal(syntax.status, 0, syntax.stderr)
-  assert.equal(existsSync(join(fixture.output, 'script/hidden-install.sh')), false)
-  assert.equal(existsSync(join(fixture.output, 'engine/helpers/hidden-install.sh')), false)
-  assert.match(readFileSync(join(fixture.output, 'engine/install.sh'), 'utf8'), /^#!\/usr\/bin\/env bash\n# foundry-engine-interface: 1\n/u)
+  assert.equal(existsSync(join(fixture.output, 'core/payload/script/hidden-install.sh')), false)
+  assert.equal(existsSync(join(fixture.output, 'core/payload/engine/helpers/hidden-install.sh')), false)
+  assert.match(readFileSync(join(fixture.output, 'core/payload/engine/install.sh'), 'utf8'), /^#!\/usr\/bin\/env bash\n# foundry-engine-interface: 1\n/u)
 })
 
 test('缺集合配置时只警告一次并继续构建其他集合', (t) => {
@@ -262,9 +279,9 @@ test('缺集合配置时只警告一次并继续构建其他集合', (t) => {
   assert.equal(result.status, 0, result.stderr)
   assert.equal(result.stderr.match(/缺少集合配置/gu)?.length, 1, result.stderr)
   assert.ok(result.stderr.includes(join(fixture.root, 'src/unconfigured/collection.config.ts')), result.stderr)
-  assert.equal(readFileSync(join(fixture.output, 'skill/workflow/sample/SKILL.md'), 'utf8'), '# 示例技能\n')
-  assert.equal(existsSync(join(fixture.output, 'skill/unconfigured/unselected')), false)
-  assert.doesNotMatch(readFileSync(join(fixture.output, 'engine/script/hidden-install.sh'), 'utf8'), /unselected/u)
+  assert.equal(readFileSync(join(fixture.output, 'core/payload/skill/workflow/sample/SKILL.md'), 'utf8'), '# 示例技能\n')
+  assert.equal(existsSync(join(fixture.output, 'core/payload/skill/unconfigured/unselected')), false)
+  assert.doesNotMatch(readFileSync(join(fixture.output, 'core/payload/engine/script/hidden-install.sh'), 'utf8'), /unselected/u)
 })
 
 test('已有集合配置的依赖缺失时仍报错并保留旧产物', (t) => {

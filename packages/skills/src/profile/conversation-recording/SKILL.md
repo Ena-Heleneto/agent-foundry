@@ -10,6 +10,8 @@ compatibility: 项目级自动入口适用于 Linux 上已启用分页会话的 
 
 项目安装位于 `.agents/skills/conversation-recording`，安装归属可从同目录的 `.foundry-recording-install.json` 核对。直接处理用户请求，由宿主 Hook 完成记录。用户要求查阅记录时，把查阅作为本轮业务。根据[资料契约](references/storage-contract.md)定位主记录和详情，根据[写入失败与重试](references/write-failures.md)说明仍缺失的范围。
 
+主记录和详情按当前项目的 ESLint 规则格式化后落盘。格式化和读回必须保留宿主原文、轮次与事件身份，以及可打开的详情和附件链接。 [逐项保存规则](references/save-events.md)
+
 ## 提炼与分析
 
 项目 Hook 负责记录，父代理负责提炼和分析的派发与产物确认。收到明确阶段交接的子代理只执行该阶段，在候选范围内读写并回传，由父代理确认产物。

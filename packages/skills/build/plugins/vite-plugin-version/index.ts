@@ -3,7 +3,7 @@ import moment from 'moment'
 import { readPackageVersion } from '#build/utils/read-package-version'
 
 /**
- * 在构建时交付当前包版本和当次构建的发布时间戳。
+ * 在 core/VERSION 交付当前包版本和当次构建的发布时间戳。
  *
  * @returns 仅在构建时运行的版本插件。
  */
@@ -22,14 +22,14 @@ export default function vitePluginVersion(): Plugin {
       releaseTimestamp = moment.utc().locale('en').format('YYYYMMDD[T]HHmmssSSS[Z]')
     },
     /**
-     * 将两个版本字段作为 UTF-8 JSON 资产交付，使用 LF 结尾。
+     * 将两个版本字段作为 UTF-8 JSON 直接交付到 core/VERSION，使用 LF 结尾。
      */
     async generateBundle() {
       /**
        * 包版本来自实际参与构建的源码清单。
        */
       const packageVersion = await readPackageVersion()
-      this.emitFile({ type: 'asset', fileName: 'VERSION', source: `${JSON.stringify({ packageVersion, releaseTimestamp })}\n` })
+      this.emitFile({ type: 'asset', fileName: 'core/VERSION', source: `${JSON.stringify({ packageVersion, releaseTimestamp })}\n` })
     },
   }
 }

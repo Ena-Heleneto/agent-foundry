@@ -164,6 +164,8 @@
 ### 后续 Plan 的技术验证输入
 
 - 按用户指定采用 Nuxt UI。T001 已接入 Nuxt UI 4.13.1 和 Tailwind CSS 4.3.5，在桌面 1440 × 900 和手机 390 × 844 实测 `tw:` 组件样式与 UnoCSS `presetWind3`、`un-` 属性化样式共存。文档站的 lint、类型检查和生产构建通过，五条既有文档路径可打开，未知路径返回 404。四套布局的导航、桌面和手机菜单及技能目录按对应用户故事验收。 [T001 实际验收](implementation/T001.md#实际验收)
+- 四套模块布局采用 Nuxt UI 的页面布局组件。T002 用 `UHeader` 和 `UMain` 提供共享顶栏及主区，用 `UPage` 和 `UPageBody` 承载页面内容。技能与 Spec Kit 布局通过 `UPageAside` 预留桌面侧栏。 [T002 布局复验](implementation/T002.md#调整后的验收)
+- 文档站业务组件按用途放在 `app/components/` 的子目录，目录和文件名均使用小写连字符。模板标签由相对目录和文件名拼接，交由 Nuxt 自动导入。例如 `app/components/docs/layout-shell.vue` 对应 `<docs-layout-shell>`。 [共享布局组件](../../../apps/docs/app/components/docs/layout-shell.vue)
 - 按用户指定使用 Three.js 渲染首页章节。验证两个独立模型、手机端呈现及强制加载失败时的静态替代与导航可达性。
 - 技能包产物契约以 `dist/core` 对应核心构建产物，新增 `dist/docs` 提供集合说明。Plan 须验证站点读取 `dist/docs` 及缺失说明的处理，真实输入待技能包交付。
 - Figma 批量转换的代表性实测需实际原型的可访问入口或可运行源码，以及对目标 Figma Design 文件的编辑权限。T017 已取得本轮原型和目标文件访问，T019 已验证写入，T020 已完成全量验收。复用时按本节后的方法重新核对输入和权限。 [实测输入](analysis/figma-conversion.md#原型输入与复现) · [转换方法](#转换方法复用)

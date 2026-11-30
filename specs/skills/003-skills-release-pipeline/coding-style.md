@@ -271,7 +271,7 @@ done
 ### 工作流和容器构建
 
 - `.github/workflows` 中有 3 个实际工作流文件和 1 个生产示例。release 调用通用工作流，部署按目标管理并发，使用最小所需权限、触发提交的 SHA 和不持久化凭据的检出方式。构建、排序打包、摘要和上传各用独立具名步骤，普通配置从 `vars` 读取，凭据用 `secrets` 引用。目前测试入口的 `passed` 仍是占位输出。 [release 调用](../../../.github/workflows/skills-deploy-release.yml) · [通用工作流](../../../.github/workflows/skills-deploy-common.yml) · [测试占位](../../../.github/workflows/skills-test.yml) · [生产示例](../../../.github/workflows/skills-deploy-prod.yml.example)
-- Dockerfile 使用指定镜像标签的 mise 构建阶段和 `scratch` 产物阶段，容器归档的目录为 `engine` 与 `skill`。通用工作流另行归档整个 `dist`。查看构建或归档惯例时，应按具体入口核对上下文、命令和产物范围。 [容器入口](../../../packages/skills/deploy/Dockerfile) · [通用工作流打包](../../../.github/workflows/skills-deploy-common.yml)
+- T001 基线中的 Dockerfile 使用指定镜像标签的 mise 构建阶段和 `scratch` 产物阶段，容器归档的目录为 `engine` 与 `skill`。通用工作流另行归档整个 `dist`。查看构建或归档惯例时，应按具体入口核对上下文、命令和产物范围。 [历史容器验收](implementation/T008.md#容器导出与归档) · [通用工作流打包](../../../.github/workflows/skills-deploy-common.yml)
 - **工作流接口与结果传递**。用稳定的英文标识供 YAML 和调用者引用，面向执行日志的步骤 `name` 用简洁中文。`workflow_call` 声明输入、输出和凭据，调用者用 `needs` 读取前置结果。机器读取的输出写到 `$GITHUB_OUTPUT`，供人查看的摘要写到 `$GITHUB_STEP_SUMMARY`。 [测试工作流](../../../.github/workflows/skills-test.yml) · [release 工作流](../../../.github/workflows/skills-deploy-release.yml) · [通用工作流](../../../.github/workflows/skills-deploy-common.yml)
 
 ### 测试和夹具

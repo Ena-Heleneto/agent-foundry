@@ -7,6 +7,11 @@ import { scanCollections } from '#build/utils/scan-skills'
 import { createEngineInstallScript } from './install-script.ts'
 
 /**
+ * 引擎资产直接写入展开 payload 的引擎目录。
+ */
+const engineOutputPrefix = 'core/payload/engine/'
+
+/**
  * 在 Vite 解析当次构建环境后加载引擎子插件，不要求入口传入 mode。
  *
  * @returns 仅用于构建的引擎插件。
@@ -30,7 +35,7 @@ function loadEnvironmentPlugins(environment: Parameters<NonNullable<Plugin['appl
 }
 
 /**
- * 按顺序加载全局与集合子插件，限定子插件输出路径并交付引擎入口。
+ * 按顺序加载全局与集合子插件，在 payload 的引擎目录交付资产和入口。
  *
  * @param mode Vite 当次构建模式，供集合扫描筛选启用的子插件。
  * @returns 子插件及后置入口生成插件，由 Vite 执行各自构建钩子。
@@ -51,6 +56,9 @@ export async function loadEnginePlugins(mode: string): Promise<PluginOption[]> {
    * 发出文件时补齐稳定名称，并将产物及源码映射限制在 engine 下。
    */
   const emissionProxy: ProxyHandler<Rolldown.PluginContext['emitFile']> = {
+    /**
+     * 为引擎产物和源码映射设置最终输出路径。
+     */
     apply(emitFile, _context, [file]: [Rolldown.EmittedFile]) {
       /**
        * 显式文件名保留，缺省名称由声明名称及内容散列生成。
@@ -97,7 +105,7 @@ export async function loadEnginePlugins(mode: string): Promise<PluginOption[]> {
         const relativePath = path.replaceAll('\\', '/')
         if (!relativePath || posix.isAbsolute(relativePath) || /^[a-z]:/i.test(relativePath) || relativePath.split('/').includes('..'))
           throw new Error(`子插件产物路径必须位于 engine 目录内：${path}`)
-        filenames[index] = posix.join('engine', relativePath)
+        filenames[index] = posix.join(engineOutputPrefix, relativePath)
       })
 
       return emitFile(file.type === 'prebuilt-chunk'
@@ -217,9 +225,16 @@ export async function loadEnginePlugins(mode: string): Promise<PluginOption[]> {
     enforce: 'post',
     generateBundle: {
       order: 'post',
+      /**
+       * 按最终输出路径收集引擎脚本，并生成使用包内相对路径的入口。
+       */
       handler(_options, bundle) {
-        if (bundle['engine/install.sh'])
-          this.error('引擎统一入口路径已被占用：engine/install.sh')
+        /**
+         * 引擎统一入口与子脚本共用输出前缀。
+         */
+        const entryPath = `${engineOutputPrefix}install.sh`
+        if (bundle[entryPath])
+          this.error(`引擎统一入口路径已被占用：${entryPath}`)
 
         /**
          * 选择自动挂载脚本并按相对路径排序，隐匿脚本由引擎按参数选择。
@@ -227,13 +242,13 @@ export async function loadEnginePlugins(mode: string): Promise<PluginOption[]> {
         const scripts = Object.values(bundle)
           .filter(output =>
             output.type === 'asset'
-            && output.fileName.startsWith('engine/')
-            && output.fileName !== 'engine/script/hidden-install.sh'
+            && output.fileName.startsWith(engineOutputPrefix)
+            && output.fileName !== `${engineOutputPrefix}script/hidden-install.sh`
             && output.fileName.endsWith('.sh'),
           )
-          .map(output => output.fileName.slice('engine/'.length))
+          .map(output => output.fileName.slice(engineOutputPrefix.length))
           .sort()
-        this.emitFile({ type: 'asset', fileName: 'engine/install.sh', source: createEngineInstallScript(scripts) })
+        this.emitFile({ type: 'asset', fileName: entryPath, source: createEngineInstallScript(scripts) })
       },
     },
   })

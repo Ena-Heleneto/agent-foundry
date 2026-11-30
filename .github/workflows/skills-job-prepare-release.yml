@@ -1,0 +1,73 @@
+name: skills-job-prepare-release
+
+on:
+  workflow_call:
+    inputs:
+      downloadBase:
+        description: 目标的 HTTPS 下载根
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  prepare-release:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 下载构建制品
+        uses: actions/download-artifact@v4
+        with:
+          name: skills-build-dist
+          path: ${{ runner.temp }}/skills-build-dist
+
+      - name: 准备技能归档
+        shell: bash
+        working-directory: ${{ runner.temp }}/skills-build-dist/core
+        run: |
+          candidate_dir="$RUNNER_TEMP/skills-release-candidate"
+          mkdir -p "$candidate_dir"
+          cp -- payload.gz "$candidate_dir/skills.tar.gz"
+
+      - name: 准备安装入口
+        shell: bash
+        working-directory: ${{ runner.temp }}/skills-release-candidate
+        run: |
+          cp -- "$RUNNER_TEMP/skills-build-dist/core/install.sh" install.sh
+          test -s install.sh
+
+      - name: 生成版本 JSON
+        shell: bash
+        working-directory: ${{ runner.temp }}/skills-release-candidate
+        env:
+          DOWNLOAD_BASE: ${{ inputs.downloadBase }}
+        run: |
+          version_file="$RUNNER_TEMP/skills-build-dist/core/VERSION"
+          timestamp="$(jq -ers '
+            if length == 1 and (.[0].packageVersion | type == "string" and length > 0)
+              and (.[0].releaseTimestamp | type == "string" and test("\\A[0-9]{8}T[0-9]{9}Z\\z"))
+            then .[0].releaseTimestamp
+            else error("构建 VERSION 无效") end
+          ' "$version_file")"
+          utc="${timestamp:0:4}-${timestamp:4:2}-${timestamp:6:2}T${timestamp:9:2}:${timestamp:11:2}:${timestamp:13:2}.${timestamp:15:3}Z"
+          if [[ "$(date -u -d "$utc" '+%Y%m%dT%H%M%S%3NZ')" != "$timestamp" ]]; then
+            printf '%s\n' '构建 VERSION 的发布时间戳无效' >&2
+            exit 1
+          fi
+
+          archive_hash="$(sha256sum < skills.tar.gz)"
+          jq -n \
+            --arg version "$timestamp" \
+            --arg downloadBase "$DOWNLOAD_BASE" \
+            --arg sha256 "${archive_hash%% *}" \
+            --argjson bytes "$(wc -c < skills.tar.gz)" '
+              if ($downloadBase | test("\\Ahttps://[A-Za-z0-9][A-Za-z0-9.-]*(?::[0-9]+)?(?:/[^[:space:][:cntrl:]?#\\\\]*)?\\z"))
+              then { $version, url: "\($downloadBase | sub("/+$"; ""))/release/\($version)/skills.tar.gz", $bytes, $sha256 }
+              else error("需要有效的 HTTPS 下载根") end
+            ' > version.json
+
+      - name: 上传定版制品
+        uses: actions/upload-artifact@v4
+        with:
+          name: skills-release-candidate
+          path: ${{ runner.temp }}/skills-release-candidate/
+          if-no-files-found: error

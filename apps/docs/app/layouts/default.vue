@@ -20,7 +20,7 @@ const route = useRoute()
     <div max-w="360" mx="auto" px="5 sm:8" grid="~ cols-1 lg:cols-[15rem_minmax(0,1fr)]" gap="10 lg:16">
       <aside un-hidden="~" lg:block="~" py="10">
         <div position="sticky" top="28">
-          <DocsSidebar />
+          <docs-sidebar />
         </div>
       </aside>
       <div min-w="0">
@@ -29,7 +29,7 @@ const route = useRoute()
             浏览文档
           </summary>
           <div p="4" border="t slate-100">
-            <DocsSidebar />
+            <docs-sidebar />
           </div>
         </details>
         <main id="main-content" py="6 lg:12" tabindex="-1">

@@ -14,7 +14,7 @@ bash /path/to/curl/install.sh 0.1.0 --no-mount
 
 ## 构建与验证
 
-Vite 按 `collection.config.ts` 的技能启用设置，将技能正文和附件复制到 `dist/skill/`，写出 `dist/VERSION`、`dist/curl/install.sh` 和 `dist/engine/`。发布流水线用 `build --mode release`，扫描时仅纳入设置了 `publish: true` 的集合，并在 `dist` 中生成安装映射、说明和许可。构建结束后，流水线单独用 `tar` 压缩当次 `dist`，再解包核对文件路径与字节。普通构建按各集合的技能启用设置生成本地产物。
+Vite 按 `collection.config.ts` 的启用设置生成 `dist/core/`。展开后的引擎和技能位于 `core/payload/`，安装入口、`VERSION` 和归档 `payload.gz` 位于 `core/`。归档以 `core/payload/` 为根，只包含其中的文件。发布流水线使用 `build --mode release`，会将本次的安装映射、说明和许可整理到 `dist/docs/`。定版复用构建生成的归档，并核对入口字节和版本记录。
 
 ```bash
 pnpm --filter @foundry/skills run lint

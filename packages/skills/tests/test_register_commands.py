@@ -79,7 +79,7 @@ class RegisterCommandsTests(unittest.TestCase):
         )
         if build.returncode != 0:
             raise RuntimeError(f'Increment 隔离构建失败\n{build.stdout}{build.stderr}')
-        cls.dist = root / 'dist'
+        cls.payload = root / 'dist/core/payload'
 
     def setUp(self):
         """用本轮构建出的技能准备目标项目，用记录器替换外部 CLI。"""
@@ -89,7 +89,7 @@ class RegisterCommandsTests(unittest.TestCase):
         self.project = root / 'project with spaces'
         (self.project / '.specify').mkdir(parents=True)
         self.installed = self.project / SKILL_PATH
-        shutil.copytree(self.dist / 'skill/workflow/task-increment', self.installed)
+        shutil.copytree(self.payload / 'skill/workflow/task-increment', self.installed)
         self.bin_dir = root / 'bin'
         self.bin_dir.mkdir()
         self.temporary = root / 'registration inputs'
@@ -107,7 +107,7 @@ class RegisterCommandsTests(unittest.TestCase):
             'TEST_CLI_EXIT': str(cli_exit),
         }
         result = subprocess.run(
-            ['bash', str(self.dist / 'engine/install.sh')],
+            ['bash', str(self.payload / 'engine/install.sh')],
             cwd=self.project, capture_output=True, text=True, env=env, timeout=15,
         )
         self.assertEqual(list(self.temporary.iterdir()), [])

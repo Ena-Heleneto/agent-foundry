@@ -1,6 +1,6 @@
 import type { Plugin } from 'vite'
 import { lstatSync } from 'node:fs'
-import { cp, readFile, stat } from 'node:fs/promises'
+import { cp, mkdir, readFile, stat } from 'node:fs/promises'
 import { join, posix } from 'node:path'
 import { parse } from 'yaml'
 import { scanSkills } from '#build/utils/scan-skills'
@@ -183,7 +183,7 @@ export default function vitePluginSkill(): Plugin {
     },
 
     /**
-     * 移除虚拟入口，发布构建同时写出本次选择的技能映射及说明许可。
+     * 移除虚拟入口，发布构建将本次技能映射、说明及许可写入 docs。
      */
     async generateBundle(_options, bundle) {
       Object.entries(bundle).forEach(([fileName, output]) => {
@@ -197,7 +197,7 @@ export default function vitePluginSkill(): Plugin {
       if (this.environment.config.mode !== 'release')
         return
 
-      this.emitFile({ type: 'asset', fileName: 'curl/skills.tsv', source: await createSkillMap(selectedSkills) })
+      this.emitFile({ type: 'asset', fileName: 'docs/skills.tsv', source: await createSkillMap(selectedSkills) })
       /**
        * 说明和许可取自本次构建使用的技能包和仓库。
        */
@@ -215,12 +215,12 @@ export default function vitePluginSkill(): Plugin {
           continue
         if (!info?.isFile() || info.nlink !== 1)
           this.error(`正式材料需要独立的普通文件：${sourcePath}`)
-        this.emitFile({ type: 'asset', fileName, source: await readFile(sourcePath) })
+        this.emitFile({ type: 'asset', fileName: `docs/${fileName}`, source: await readFile(sourcePath) })
       }
     },
 
     /**
-     * 将已选中的技能正文及附件复制到当次构建输出。
+     * 将已选中的技能正文及附件直接复制到 core/payload/skill。
      *
      * @param outputOptions 打包器为当前产物使用的输出选项。
      */
@@ -232,7 +232,15 @@ export default function vitePluginSkill(): Plugin {
       if (!dir)
         this.error('技能构建需要输出目录')
 
-      await Promise.all(selectedSkills.map(({ source, relativeTarget }) => cp(source, join(dir, relativeTarget), { recursive: true })))
+      /**
+       * 安装映射中的相对路径以展开 payload 为根。
+       */
+      const payload = join(dir, 'core/payload')
+      await Promise.all([
+        mkdir(join(payload, 'skill'), { recursive: true }),
+        mkdir(join(dir, 'docs'), { recursive: true }),
+      ])
+      await Promise.all(selectedSkills.map(({ source, relativeTarget }) => cp(source, join(payload, relativeTarget), { recursive: true })))
     },
     closeBundle() {},
   }

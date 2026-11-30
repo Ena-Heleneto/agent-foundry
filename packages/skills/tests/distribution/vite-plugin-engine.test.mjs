@@ -236,23 +236,23 @@ test('按稳定顺序加载异步嵌套插件，并将它们发出的文件写�
     build: { write: false, rolldownOptions: { input: 'virtual:test' } },
   })
   /**
-   * 显式目录和文件名保留，自动命名文件也位于 engine 内。
+   * 显式目录和文件名保留，自动命名文件也位于 core/payload/engine 内。
    */
   const assets = new Map(result.output.filter(item => item.type === 'asset').map(item => [item.fileName, item.source]))
   assert.deepEqual([...assets.keys()].filter(file => assets.get(file) !== 'automatic').sort(), [
+    'core/payload/engine/install.sh',
+    'core/payload/engine/reference.txt',
+    'core/payload/engine/reports/a-a.txt',
+    'core/payload/engine/reports/a-z.txt',
+    'core/payload/engine/reports/b-z.txt',
+    'core/payload/engine/reports/global-a.txt',
+    'core/payload/engine/reports/global-z.txt',
     'direct.txt',
-    'engine/install.sh',
-    'engine/reference.txt',
-    'engine/reports/a-a.txt',
-    'engine/reports/a-z.txt',
-    'engine/reports/b-z.txt',
-    'engine/reports/global-a.txt',
-    'engine/reports/global-z.txt',
   ])
   assert.equal(assets.get('direct.txt'), 'top-level')
-  assert.equal(assets.get('engine/reference.txt'), 'engine/reports/a-a.txt')
-  assert.match([...assets.entries()].find(([, source]) => source === 'automatic')?.[0] ?? '', /^engine\/.*automatic.*\.txt$/u)
-  assert.match(result.output.find(item => item.type === 'chunk' && item.facadeModuleId === '\0virtual:engine-entry')?.fileName ?? '', /^engine\/.*engine-entry.*\.js$/u)
+  assert.equal(assets.get('core/payload/engine/reference.txt'), 'core/payload/engine/reports/a-a.txt')
+  assert.match([...assets.entries()].find(([, source]) => source === 'automatic')?.[0] ?? '', /^core\/payload\/engine\/.*automatic.*\.txt$/u)
+  assert.match(result.output.find(item => item.type === 'chunk' && item.facadeModuleId === '\0virtual:engine-entry')?.fileName ?? '', /^core\/payload\/engine\/.*engine-entry.*\.js$/u)
   assert.equal(existsSync(join(root, 'dist')), false)
 })
 
@@ -334,11 +334,11 @@ async function verifyEngineEnvironment(t) {
      * 读取本次构建产物，检查引擎入口始终存在且探针只在 release 输出。
      */
     const result = await buildEngine(root, mode)
-    assert.ok(result.output.some(output => output.fileName === 'engine/install.sh'))
+    assert.ok(result.output.some(output => output.fileName === 'core/payload/engine/install.sh'))
     /**
      * 被启用时，探针内容应等于当前插件环境的 mode。
      */
-    const probe = result.output.find(output => output.fileName === 'engine/probe.txt')
+    const probe = result.output.find(output => output.fileName === 'core/payload/engine/probe.txt')
     assert.equal(probe?.source, mode === 'release' ? 'release' : undefined, mode)
   }
 }
@@ -369,7 +369,7 @@ function runEngine(root, result, ...args) {
   /**
    * 工作目录独立于包目录，验证入口不会切换业务脚本的项目根。
    */
-  const run = spawnSync('bash', [join(root, 'package/engine/install.sh'), ...args], {
+  const run = spawnSync('bash', [join(root, 'package/core/payload/engine/install.sh'), ...args], {
     cwd: join(root, 'project with space'),
     encoding: 'utf8',
     timeout: 15_000,
@@ -393,8 +393,8 @@ test('统一入口调用后置子插件的脚本，保留路径字面量、顺�
    * 真实内存输出必须包含统一入口，且未落盘或执行业务脚本。
    */
   const result = await buildEngine(root)
-  assert.ok(result.output.some(item => item.fileName === 'engine/install.sh'))
-  assert.ok(result.output.some(item => item.fileName === 'engine/script/hidden-install.sh'))
+  assert.ok(result.output.some(item => item.fileName === 'core/payload/engine/install.sh'))
+  assert.ok(result.output.some(item => item.fileName === 'core/payload/engine/script/hidden-install.sh'))
   assert.equal(existsSync(join(root, 'dist')), false)
   assert.equal(existsSync(join(root, 'order')), false)
   /**
@@ -439,14 +439,14 @@ for (const invalid of ['missing', 'file-link', 'directory-link']) {
     const result = await buildEngine(root)
     for (const asset of result.output.filter(item => item.type === 'asset'))
       write(root, `package/${asset.fileName}`, asset.source)
-    rmSync(join(root, 'package/engine/nested/z.sh'))
+    rmSync(join(root, 'package/core/payload/engine/nested/z.sh'))
     if (invalid === 'file-link') {
-      symlinkSync(join(root, 'package/engine/a.sh'), join(root, 'package/engine/nested/z.sh'))
+      symlinkSync(join(root, 'package/core/payload/engine/a.sh'), join(root, 'package/core/payload/engine/nested/z.sh'))
     }
     else if (invalid === 'directory-link') {
-      rmSync(join(root, 'package/engine/nested'), { recursive: true })
+      rmSync(join(root, 'package/core/payload/engine/nested'), { recursive: true })
       write(root, 'external/z.sh', 'touch should-not-run\n')
-      symlinkSync(join(root, 'external'), join(root, 'package/engine/nested'), 'dir')
+      symlinkSync(join(root, 'external'), join(root, 'package/core/payload/engine/nested'), 'dir')
     }
     /**
      * 空资产列表保留刚刚布置的损坏，不重新覆盖文件。

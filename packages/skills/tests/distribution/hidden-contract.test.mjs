@@ -1,14 +1,22 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { Buffer } from 'node:buffer'
+import { execFile, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative } from 'node:path'
 import process from 'node:process'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { createEngineInstallScript } from '../../build/plugins/vite-plugin-engine/install-script.ts'
 import { createHiddenInstallScript } from '../../build/plugins/vite-plugin-engine/sub-plugins/vite-plugin-hidden-install/index.ts'
 import { minifyShellScript } from '../../build/utils/minify-shell-script.ts'
+import { createHttpsSource } from './helpers/https-source.mjs'
 import { createSandbox } from './sandbox.mjs'
+
+/**
+ * 两组安装测试共用的正式入口源码位置。
+ */
+const installerSource = new URL('../../build/plugins/vite-plugin-curl/install.source.sh', import.meta.url)
 
 /**
  * 在隔离环境运行实际命令，保留标准输出和退出状态。
@@ -302,6 +310,23 @@ test('项目反向规则使隐匿失效时返回失败并保留实际技能', (t
 })
 
 /**
+ * 通过测试专用 npm 替身提供本地 jq，保留入口实际使用的工具路径。
+ */
+function prepareInstallerJq(sandbox, jq) {
+  write(sandbox.root, 'bin/npm', `#!/usr/bin/env bash
+set -eu
+while [[ "$1" != --prefix ]]; do shift; done
+mkdir -p -- "$2/node_modules/node-jq/bin"
+ln -s -- "$FOUNDRY_FIXTURE_JQ" "$2/node_modules/node-jq/bin/jq"
+`, 0o755)
+  write(sandbox.root, 'bin/jq', '#!/usr/bin/env bash\nexit 74\n', 0o755)
+  Object.assign(sandbox.env, {
+    FOUNDRY_FIXTURE_JQ: jq,
+    PATH: `${join(sandbox.root, 'bin')}:${process.env.PATH}`,
+  })
+}
+
+/**
  * 打包真实隐匿及引擎模板和普通技能，替换远端下载及 npm 下载 jq 的外部步骤。
  *
  * @param t 测试生命周期，负责清理独占项目。
@@ -359,18 +384,8 @@ case "$3" in
   *) exit 7 ;;
 esac
 `, 0o755)
-  write(sandbox.root, 'bin/npm', `#!/usr/bin/env bash
-set -eu
-while [[ "$1" != --prefix ]]; do shift; done
-mkdir -p -- "$2/node_modules/node-jq/bin"
-ln -s -- "$FOUNDRY_FIXTURE_JQ" "$2/node_modules/node-jq/bin/jq"
-`, 0o755)
-  write(sandbox.root, 'bin/jq', '#!/usr/bin/env bash\nexit 74\n', 0o755)
-  Object.assign(sandbox.env, {
-    FOUNDRY_FIXTURE: sandbox.root,
-    FOUNDRY_FIXTURE_JQ: jq.stdout.trim(),
-    PATH: `${join(sandbox.root, 'bin')}:${process.env.PATH}`,
-  })
+  sandbox.env.FOUNDRY_FIXTURE = sandbox.root
+  prepareInstallerJq(sandbox, jq.stdout.trim())
   return sandbox
 }
 
@@ -381,13 +396,247 @@ function install(sandbox, ...options) {
   /**
    * 以真实安装源作为压缩工具的输入。
    */
-  const source = readFileSync(new URL('../../build/plugins/vite-plugin-curl/install.source.sh', import.meta.url), 'utf8')
+  const source = readFileSync(installerSource, 'utf8')
   /**
    * 在隔离目录执行与构建产物同样的 Bash 内容。
    */
   const script = write(sandbox.root, 'install.sh', minifyShellScript(source))
   return run(sandbox, 'bash', [script, ...options])
 }
+
+/**
+ * T011 用于生成和核验真实归档的测试专用工具。
+ */
+const archiveProbe = fileURLToPath(new URL('./helpers/release-archive-probe.py', import.meta.url))
+/**
+ * 版本表中的默认和显式选择对应两个不同的真实归档。
+ */
+const releaseVersions = { latest: '20261127T032010678Z', previous: '20261126T091322123Z' }
+/**
+ * 带空格且超出传统 tar 短名称长度的合法附件。
+ */
+const archiveAttachment = `references/${'长'.repeat(40)} guide.md`
+
+/**
+ * 创建隔离项目和本地 HTTPS 服务，证书信任只传给安装子进程。
+ */
+async function httpsInstallerFixture(t) {
+  /**
+   * 每个版本与失败用例都使用独立项目、用户目录和下载源。
+   */
+  const sandbox = repository(t)
+  /**
+   * 用本机 jq 支持现行入口的版本表解析，固定其调用位置。
+   */
+  const jq = run(sandbox, 'sh', ['-c', 'command -v jq'])
+  assert.equal(jq.status, 0, 'T011 需要本地 jq')
+  prepareInstallerJq(sandbox, jq.stdout.trim())
+  /**
+   * 每组实验只信任该环回 HTTPS 服务的测试证书。
+   */
+  const source = await createHttpsSource(sandbox.root)
+  t.after(source.close)
+  Object.assign(sandbox.env, {
+    CURL_CA_BUNDLE: source.ca,
+    CURL_HOME: sandbox.userHome,
+    NO_PROXY: '127.0.0.1',
+    no_proxy: '127.0.0.1',
+  })
+  return { sandbox, source }
+}
+
+/**
+ * 构建两份版本可区分的最小技能包，包括会留下执行结果的同包引擎。
+ */
+function releaseMembers(name, timestamp = releaseVersions.latest) {
+  return [
+    { name: './VERSION', text: `${JSON.stringify({ packageVersion: '0.1.0', releaseTimestamp: timestamp })}\n` },
+    { name: `skill/coding/${name}/SKILL.md`, text: name },
+    { name: `skill/coding/${name}/${archiveAttachment}`, text: `${name} 附件` },
+    { name: 'engine/install.sh', text: createEngineInstallScript(['script/speckit-mount.sh']) },
+    { name: 'engine/script/speckit-mount.sh', text: `printf '%s\\n' '${name}' > mount-result\n` },
+  ]
+}
+
+/**
+ * 把实际 gzip tar 原始字节提供给 HTTPS 源，并生成同一份字节的版本记录。
+ */
+function publishArchive({ sandbox, source }, key, version, members, format = 'pax') {
+  /**
+   * 以手写成员描述独立生成归档，可保留重复路径及扩展头。
+   */
+  const description = write(sandbox.root, `${key}.json`, JSON.stringify(members))
+  /**
+   * 对外资源和测试输出都以本次生成的真实归档为准。
+   */
+  const path = `/${key}.tar.gz`
+  /**
+   * 归档位于测试根目录，安装器仍从 HTTPS 实际下载。
+   */
+  const archive = join(sandbox.root, `${key}.tar.gz`)
+  /**
+   * Python 标准库仅用于准备测试归档。
+   */
+  const created = run(sandbox, 'python3', [archiveProbe, 'create', archive, description, format])
+  assert.equal(created.status, 0, created.stderr)
+  /**
+   * 列表含现行脚本读取的 MD5，并为后续 T012 保留新校验字段。
+   */
+  const bytes = readFileSync(archive)
+  source.files.set(path, bytes)
+  return {
+    version,
+    url: `${source.url}${path}`,
+    md5: createHash('md5').update(bytes).digest('hex'),
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+    bytes: bytes.length,
+  }
+}
+
+/**
+ * 异步运行绑定到夹具的安装入口，让同进程 HTTPS 服务可响应实际下载。
+ */
+function installFromHttps({ sandbox, source }, ...args) {
+  /**
+   * 仅在测试副本中替换下载根和解包点，复制和引擎调用沿用实际入口。
+   */
+  const original = readFileSync(installerSource, 'utf8')
+  assert.match(original, /^release_url='[^']+'$/mu)
+  /**
+   * 挂接在项目目录首次写入前的现有解包语句。
+   */
+  const extraction = 'tar -xzf "$downloaded_content" -C "$extract_dir"'
+  assert.ok(original.includes(extraction), '现有安装入口应保留可识别的隔离解包点')
+  /**
+   * 与正式构建相同的压缩方式生成测试入口。
+   */
+  const script = write(sandbox.root, 'tls-install.sh', minifyShellScript(
+    original
+      .replace(/^release_url='[^']+'$/mu, `release_url='${source.url}'`)
+      .replace(extraction, 'python3 "$FOUNDRY_T011_ARCHIVE_PROBE" preflight "$downloaded_content" "$version" "$extract_dir"'),
+  ))
+  return new Promise((resolve, reject) => {
+    execFile('bash', [script, ...args], {
+      cwd: sandbox.project,
+      env: { ...sandbox.env, FOUNDRY_T011_ARCHIVE_PROBE: archiveProbe },
+      encoding: 'utf8',
+      timeout: 15_000,
+    }, (error, stdout, stderr) => {
+      if (error && typeof error.code !== 'number') {
+        reject(error)
+        return
+      }
+      resolve({ status: error?.code ?? 0, stdout, stderr })
+    })
+  })
+}
+
+/**
+ * 记录项目中的路径及文件字节，包括已有技能和 Git 排除规则。
+ */
+function snapshotProject(project) {
+  return new Map(readdirSync(project, { recursive: true, withFileTypes: true }).map((entry) => {
+    /**
+     * 用完整路径读取原字节，以相对路径比较目录结构。
+     */
+    const path = join(entry.parentPath, entry.name)
+    return [relative(project, path), entry.isFile() ? readFileSync(path) : entry.isDirectory()]
+  }))
+}
+
+/**
+ * 断言实际下载后在任何项目写入或同包引擎调用之前拒绝该归档。
+ */
+async function expectArchiveRejection(t, members, reason, format) {
+  /**
+   * 既有文件可捕获意外覆盖，独立路径快照同时捕获新文件。
+   */
+  const fixture = await httpsInstallerFixture(t)
+  write(fixture.sandbox.project, '.agents/skills/existing/SKILL.md', '保留原技能\n')
+  /**
+   * 安装前记录实际项目字节，不依赖归档校验的实现。
+   */
+  const before = snapshotProject(fixture.sandbox.project)
+  fixture.source.files.set('/release.json', Buffer.from(JSON.stringify([
+    publishArchive(fixture, 'invalid', releaseVersions.latest, members, format),
+  ])))
+  /**
+   * 先核对特定错误，再确认失败过程没有改动项目。
+   */
+  const result = await installFromHttps(fixture)
+  assert.equal(result.status, 2, result.stderr)
+  assert.match(result.stderr, reason)
+  assert.deepEqual(snapshotProject(fixture.sandbox.project), before)
+  assert.equal(existsSync(join(fixture.sandbox.project, 'mount-result')), false)
+}
+
+test('T011 拒绝包内版本不匹配并保持项目原字节', async (t) => {
+  await expectArchiveRejection(t, releaseMembers('mismatch', releaseVersions.previous), /VERSION.*不匹配/u)
+})
+
+test('T011 从真实 HTTPS 安装默认与显式版本', async (t) => {
+  /**
+   * 正常路径分别消费 PAX 和 GNU 格式的实际长名称。
+   */
+  const selections = [
+    { name: 'latest', args: [] },
+    { name: 'previous', args: [releaseVersions.previous] },
+  ]
+  /**
+   * 分别用默认和显式参数检验各自选中的归档。
+   */
+  for (const { name, args } of selections) {
+    await t.test(name, async (scenario) => {
+      /**
+       * 在同一版本表内同时发布两个可区分的包。
+       */
+      const fixture = await httpsInstallerFixture(scenario)
+      fixture.source.files.set('/release.json', Buffer.from(JSON.stringify([
+        publishArchive(fixture, 'latest', releaseVersions.latest, releaseMembers('latest')),
+        publishArchive(fixture, 'previous', releaseVersions.previous, releaseMembers('previous', releaseVersions.previous), 'gnu'),
+      ])))
+      /**
+       * 项目文件、实际附件字节和引擎标记对应同一个选中包。
+       */
+      const result = await installFromHttps(fixture, ...args)
+      assert.equal(result.status, 0, result.stderr)
+      assert.deepEqual(readdirSync(join(fixture.sandbox.project, '.agents/skills')), [name])
+      assert.equal(readFileSync(join(fixture.sandbox.project, '.agents/skills', name, 'SKILL.md'), 'utf8'), name)
+      assert.equal(readFileSync(join(fixture.sandbox.project, '.agents/skills', name, archiveAttachment), 'utf8'), `${name} 附件`)
+      assert.equal(readFileSync(join(fixture.sandbox.project, 'mount-result'), 'utf8'), `${name}\n`)
+    })
+  }
+})
+
+test('T011 拒绝异常 VERSION 和归档成员且项目零写入', async (t) => {
+  /**
+   * 各失败归档保留正常安装材料，使边界校验决定是否可进入复制。
+   */
+  const [version, ...installable] = releaseMembers('candidate')
+  /**
+   * 拒绝的成员覆盖路径、类型、版本唯一性和扩展头的有效名称。
+   */
+  const cases = [
+    { label: '仅有子目录 VERSION', members: [...installable, { ...version, name: 'nested/VERSION' }], reason: /缺少普通 VERSION/u },
+    { label: 'VERSION 是目录', members: [...installable, { name: 'VERSION', type: '5' }], reason: /缺少普通 VERSION/u },
+    { label: 'VERSION 不是 JSON', members: [...installable, { ...version, text: 'invalid' }], reason: /VERSION JSON 无效/u },
+    { label: '根 VERSION 重复', members: [version, ...installable, { ...version, name: 'VERSION' }], reason: /成员路径重复/u },
+    { label: '目录大小写冲突', extra: { name: 'skill/coding/Candidate/alternate.md' }, reason: /路径冲突/u },
+    { label: '绝对路径', extra: { name: '/t011-fixture/invalid.txt' }, reason: /成员路径不安全/u },
+    { label: '越界路径', extra: { name: '../invalid.txt' }, reason: /成员路径不安全/u },
+    { label: '软链接', extra: { name: 'alias', type: '2', linkname: 'VERSION' }, reason: /成员类型不受支持/u },
+    { label: '硬链接', extra: { name: 'alias', type: '1', linkname: 'VERSION' }, reason: /成员类型不受支持/u },
+    { label: 'FIFO 成员', extra: { name: 'fifo', type: '6' }, reason: /成员类型不受支持/u },
+    { label: '设备成员', extra: { name: 'device', type: '3' }, reason: /成员类型不受支持/u },
+    { label: 'PAX 路径覆盖', extra: { name: 'visible', pax: { path: '../invalid.txt' } }, reason: /成员路径不安全/u },
+    { label: 'GNU 越界长名称', extra: { name: `../${'a'.repeat(110)}.txt` }, format: 'gnu', reason: /成员路径不安全/u },
+  ]
+  /**
+   * 每个失败场景在独占项目中执行，并核对对应的拒绝原因。
+   */
+  for (const { label, members, extra, reason, format } of cases)
+    await t.test(label, scenario => expectArchiveRejection(scenario, members ?? [version, ...installable, extra], reason, format))
+})
 
 test('安装入口仅在 --hidden 时隐匿本次复制的技能', (t) => {
   /**

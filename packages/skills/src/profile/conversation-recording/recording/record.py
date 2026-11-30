@@ -1,5 +1,6 @@
 """供各 Codex Hook 共用的会话核验和记录写入。"""
 
+from base64 import b64decode, urlsafe_b64encode
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -15,15 +16,19 @@ import subprocess
 import sys
 import tempfile
 from urllib.parse import quote
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from .events import redacted
+from .markdown import close_fence, format_markdown, has_project_eslint
 from .timeline import MessageSpan, SEPARATOR as GROUP_SEPARATOR, agent_block, decode_agent, order_timeline
 
 
 TURN_HEADER = re.compile(r"^(?:(> \*\*)|## )(\d{4}-\d{2}-\d{2})(?(1)\*\*) <!-- turn-([\da-f-]{36}) -->\n", re.M)
-MESSAGE_HEADER = re.compile(r"^<!-- foundry-message (发起|补充|回复) (\d{1,20}) -->\n", re.M)
-AGENT_MESSAGE_HEADER = re.compile(r"^<!-- foundry-agent-message ([A-Za-z0-9_=-]+) (\d{1,20}) -->\n", re.M)
+MESSAGE_FRAME = r"(?: ([\da-f]{32}))?"
+MESSAGE_HEADER = re.compile(r"^<!-- foundry-message (发起|补充|回复) (\d{1,20})" + MESSAGE_FRAME + r" -->\n", re.M)
+AGENT_MESSAGE_HEADER = re.compile(r"^<!-- foundry-agent-message ([A-Za-z0-9_=-]+) (\d{1,20})"
+                                  + MESSAGE_FRAME + r" -->\n", re.M)
+GROUP_SEPARATORS = (GROUP_SEPARATOR, "\n---\n")
 DETAIL_LINK = re.compile(r"^\[查看经过\]\((details/[^)\n]+)\)\n", re.M)
 RECORD_SECTION = re.compile("|".join(f"(?:{rule.pattern})" for rule in (
     TURN_HEADER, MESSAGE_HEADER, AGENT_MESSAGE_HEADER, DETAIL_LINK)), re.M)
@@ -32,6 +37,9 @@ LEGACY_DETAIL = re.compile(r"^> - \[查看经过\]\((details/[^)\n]+)\)\n", re.M
 MESSAGE_TITLES = {"发起": "用户 · 发起", "补充": "用户 · 补充", "回复": "主代理 · 回复"}
 RECORD_HEADER = re.compile(r"^<!-- foundry-recording (.+) -->$", re.M)
 DETAIL_EVENT = re.compile(r"^<!-- foundry-(event|pending) ([\da-f]{64}) -->$")
+DETAIL_FENCE = re.compile(r"^(`{3,}|~{3,})text\n(.*?)^\1\n", re.M | re.S)
+DETAIL_SOURCE = re.compile(r"\n?<!-- foundry-detail-source ([A-Za-z0-9_=-]+) -->\n")
+DETAIL_ATTACHMENT = re.compile(r"^- \[附件\]\(([^)\n]+)\) · SHA-256 `([\da-f]{64})`$", re.M)
 OPENING = re.compile(r"^rollout-(\d{4}-\d{2}-\d{2})T[\d-]+-([\da-f-]{36})\.jsonl$")
 TITLE_SUFFIX_LENGTHS = range(8, 33, 4)
 
@@ -272,7 +280,17 @@ def record_metadata(scope, base, reason):
 
 def encoded_metadata(metadata):
     """保留元数据原值并转义可能提前结束注释的字符。"""
-    return json.dumps(metadata, ensure_ascii=False).replace(">", r"\u003e")
+    return json.dumps(metadata, ensure_ascii=False).replace(">", r"\u003e").replace("\u2014", r"\u2014")
+
+
+def encode_source(value):
+    """将已经过脱敏的宿主原文编码到 Markdown 注释。"""
+    return urlsafe_b64encode(value.encode("utf-8")).decode("ascii")
+
+
+def decode_source(value):
+    """从记录元数据逐字读回宿主原文。"""
+    return b64decode(value, altchars=b"-_", validate=True).decode("utf-8")
 
 
 def with_title_candidate(scope, path, document, candidate):
@@ -557,7 +575,7 @@ def apply_title_directory(scope, path, document):
     display = re.sub(r"([\\`*_{}\[\]<>#+|!&~])", r"\\\1", title)
     updated = document[:marker.start(1)] + encoded_metadata(metadata) + document[marker.end(1):]
     _, newline, body = updated.partition("\n")
-    atomic_write(target / path.name, f"# {display}{newline}{body}")
+    save_main_record(scope.project, target / path.name, f"# {display}{newline}{body}")
 
 
 def quoted(label, value):
@@ -584,6 +602,51 @@ def detail_blocks(document):
     for (start, key, complete), (end, _, _) in zip(starts, [*starts[1:], (len(document), None, None)]):
         blocks[key] = (complete, document[start:end])
     return (document[:starts[0][0]] if starts else document), blocks
+
+
+def detail_signature(document):
+    """核对详情归属、事件顺序、工具原文及附件引用。"""
+    prelude, blocks = detail_blocks(document)
+    events = []
+    for key, (complete, block) in blocks.items():
+        fence = DETAIL_FENCE.search(block)
+        source = DETAIL_SOURCE.match(block, fence.end()) if fence else None
+        value = decode_source(source[1]) if source else (fence[2] if fence else None)
+        references = block[fence.end():] if fence else block
+        events.append((key, complete, value, DETAIL_ATTACHMENT.findall(references)))
+    return prelude.rstrip(), events
+
+
+def format_detail(project, path, document):
+    """格式化详情的外层 Markdown，保留围栏内的宿主原始内容。"""
+    if not has_project_eslint(project):
+        return document
+    prelude, blocks = detail_blocks(document)
+    prepared = [prelude]
+    guard = "<!-- prettier-ignore -->\n"
+    for _, block in blocks.values():
+        fence = DETAIL_FENCE.search(block)
+        if fence is not None and not block[:fence.start()].rstrip().endswith(guard.strip()):
+            block = block[:fence.start()] + guard + block[fence.start():]
+        prepared.append(block)
+    formatted = format_markdown(project, path, "".join(prepared))
+    expected = detail_signature(document)
+    formatted_prelude, formatted_blocks = detail_blocks(formatted)
+    final = [formatted_prelude]
+    original_values = {key: value for key, _, value, _ in expected[1]}
+    for key, (_, block) in formatted_blocks.items():
+        fence = DETAIL_FENCE.search(block)
+        value = original_values.get(key)
+        if fence is not None and value is not None:
+            source = DETAIL_SOURCE.match(block, fence.end())
+            end = source.end() if source else fence.end()
+            note = f"\n<!-- foundry-detail-source {encode_source(value)} -->\n" if value != fence[2] else ""
+            block = block[:fence.end()] + note + block[end:]
+        final.append(block)
+    formatted = "".join(final)
+    if detail_signature(formatted) != expected:
+        raise OSError(f"项目 ESLint 改写了详情中的原始事件或附件引用：{path.relative_to(project)}")
+    return formatted
 
 
 def detail_document(scope, path, events):
@@ -639,7 +702,9 @@ def detail_document(scope, path, events):
             pieces.append(f"\n- [附件]({attachment_link}/{quote(filename)}) · SHA-256 `{checksum}`\n")
         status = "event" if complete else "pending"
         blocks[key] = (complete, f"<!-- foundry-{status} {key} -->\n" + "".join(pieces) + "\n")
-    atomic_write(target, prelude + "".join(block for _, block in blocks.values()))
+    updated = prelude + "".join(block for _, block in blocks.values())
+    if updated != previous or not target.is_file():
+        atomic_write(target, format_detail(scope.project, target, updated))
     return target.relative_to(path.parent).as_posix()
 
 
@@ -724,8 +789,7 @@ def write_timeline(scope, path, document, agent_messages=()):
     if "foundry-agent-message" in document:
         turns, messages, _ = record_sections(document)
         document = order_timeline(scope.transcript, document, turns, messages)
-    atomic_write(path, document)
-    return document
+    return save_main_record(scope.project, path, document)
 
 
 def modernize_last_turn(path, document, turns):
@@ -753,26 +817,103 @@ def record_sections(document):
         position = match.end()
         if heading := TURN_HEADER.fullmatch(match[0]):
             start = match.start()
-            if turns and not heading[1] and document.endswith(GROUP_SEPARATOR, 0, start):
-                start -= len(GROUP_SEPARATOR)
+            if turns and not heading[1]:
+                separator = next((value for value in GROUP_SEPARATORS if document.endswith(value, 0, start)), "")
+                start -= len(separator)
             turns.append((start, match.start(), heading))
         elif (header := MESSAGE_HEADER.fullmatch(match[0])) or (header := AGENT_MESSAGE_HEADER.fullmatch(match[0])):
             if not turns or turns[-1][2][1]:
                 raise ValueError("消息标记不属于新版记录轮次")
-            label, length = header.groups()
+            label, length, frame = header.groups()
             agent = decode_agent(label) if match[0].startswith("<!-- foundry-agent-message ") else None
             start_of_message = document.find("\n\n", position + 1)
             if start_of_message < 0 or document[position:position + 1] != "\n":
                 raise ValueError("主记录消息版式不完整")
             body = start_of_message + 2
-            stop = body + int(length)
-            if document[stop:stop + 1] != "\n":
-                raise ValueError("主记录消息长度不符")
-            messages.append(MessageSpan(match.start(), stop + 1, label, document[body:stop], agent))
-            position = stop + 1
+            if frame:
+                ending = re.compile(rf"^<!-- foundry-message-end {frame}(?: ([A-Za-z0-9_=-]+))? -->\n", re.M)
+                boundary = ending.search(document, body)
+                if boundary is None or (boundary.start() != body and not document.endswith("\n\n", body, boundary.start())):
+                    raise ValueError("主记录缺少消息结束标记")
+                stop = max(body, boundary.start() - 2)
+                source = decode_source(boundary[1]) if boundary[1] else None
+                position = boundary.end()
+            else:
+                stop = body + int(length)
+                if document[stop:stop + 1] != "\n":
+                    raise ValueError("主记录消息长度不符")
+                source = None
+                position = stop + 1
+            messages.append(MessageSpan(match.start(), position, label, document[body:stop] if source is None else source,
+                                        slice(body, stop), agent, frame))
         elif link := DETAIL_LINK.fullmatch(match[0]):
             links.append((match.start() - 1, link[1]))
     return turns, messages, links
+
+
+def legacy_sections(document, turns):
+    """提取旧式轮次的发言和链接，跳过新版正文中的示例标记。"""
+    sections = []
+    for index, (_, start, heading) in enumerate(turns):
+        if heading[1]:
+            next_turn = turns[index + 1][0] if index + 1 < len(turns) else len(document)
+            body = document[start:next_turn]
+            sections.append((LEGACY_MESSAGE.findall(body), LEGACY_DETAIL.findall(body)))
+    return sections
+
+
+def format_main_record(project, path, document):
+    """用结束标记追踪格式化正文，重算长度并保留可逐字读回的原话。"""
+    if not has_project_eslint(project):
+        return document
+    metadata = RECORD_HEADER.search(record_prelude(document))
+    if metadata and "\u2014" in metadata[1]:
+        document = document[:metadata.start(1)] + encoded_metadata(json.loads(metadata[1])) + document[metadata.end(1):]
+    turns, messages, links = record_sections(document)
+    frames = [message.frame or uuid4().hex for message in messages]
+    prepared = document
+    for message, frame in reversed(list(zip(messages, frames))):
+        header = RECORD_SECTION.match(document, message.start)
+        heading = document[header.end():message.body.start]
+        value = close_fence(document[message.body])
+        prefix = "foundry-agent-message" if message.agent else "foundry-message"
+        block = (f"<!-- {prefix} {message.label} {len(value)} {frame} -->\n{heading}{value}\n\n"
+                 f"<!-- foundry-message-end {frame} -->\n")
+        prepared = prepared[:message.start] + block + prepared[message.end:]
+
+    formatted = format_markdown(project, path, prepared)
+    new_turns, new_messages, new_links = record_sections(formatted)
+    if ([heading[3] for _, _, heading in new_turns] != [heading[3] for _, _, heading in turns]
+            or [message.frame for message in new_messages] != frames
+            or [link for _, link in new_links] != [link for _, link in links]
+            or legacy_sections(formatted, new_turns) != legacy_sections(document, turns)):
+        raise ValueError("项目 ESLint 改写了主记录的轮次、消息标记或详情链接")
+
+    for original, rendered in reversed(list(zip(messages, new_messages))):
+        start = rendered.start
+        header = (AGENT_MESSAGE_HEADER if rendered.agent else MESSAGE_HEADER).match(formatted, start)
+        size = len(formatted[rendered.body])
+        suffix = ""
+        if original.text != rendered.text:
+            suffix = " " + encode_source(original.text)
+        ending = f"<!-- foundry-message-end {rendered.frame}{suffix} -->\n"
+        boundary = formatted.rfind("<!-- foundry-message-end ", rendered.body.stop, rendered.end)
+        formatted = (formatted[:header.start(2)] + str(size) + formatted[header.end(2):boundary]
+                     + ending + formatted[rendered.end:])
+
+    _, verified, _ = record_sections(formatted)
+    if [(item.label, item.text) for item in verified] != [(item.label, item.text) for item in messages]:
+        raise ValueError("项目 ESLint 格式化后未能读回主记录原话")
+    return formatted
+
+
+def save_main_record(project, path, document):
+    """对发生实际变化的主记录先格式化，再原子保存并读回。"""
+    if path.is_file() and path.read_bytes() == document.encode("utf-8"):
+        return document
+    formatted = format_main_record(project, path, document)
+    atomic_write(path, formatted)
+    return formatted
 
 
 def format_group_separators(document):
@@ -784,7 +925,7 @@ def format_group_separators(document):
     for before, after in zip(messages, messages[1:]):
         while boundary is not None and boundary[0] <= before.start:
             boundary = next(boundaries, None)
-        if (boundary is None or boundary[0] > after.start) and document[before.end:after.start] == GROUP_SEPARATOR:
+        if (boundary is None or boundary[0] > after.start) and document[before.end:after.start] in GROUP_SEPARATORS:
             edits.append((before.end, after.start, "\n"))
     for start, heading_start, heading in turns[1:]:
         if start == heading_start and not heading[1] and document[start - 1:start] == "\n":

@@ -992,7 +992,7 @@ def main():
         return
 
     workspace = Path(__file__).resolve().parents[5]
-    source = workspace / "packages/skills/dist/skill/profile"
+    source = workspace / "packages/skills/dist/core/payload/skill/profile"
     installer = workspace / "scripts/dev/actions/link-skills/link-skills.sh"
     binary = shutil.which("codex")
     assert binary, "需要 Codex CLI 0.172.0"

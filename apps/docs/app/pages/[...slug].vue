@@ -34,7 +34,7 @@ useSeoMeta({ title: page.value.title, description: page.value.description })
     </article>
     <aside un-hidden="~" xl:block="~">
       <div position="sticky" top="28">
-        <DocsTableOfContents :links="page.body.toc?.links || []" />
+        <docs-table-of-contents :links="page.body.toc?.links || []" />
       </div>
     </aside>
   </div>

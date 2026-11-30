@@ -2,11 +2,11 @@
 
 在功能实现后按以下步骤复验，独立保存门禁、S3 回读和公网安装结果。当前规划继承已核对的基线，尚无新功能部署结果。 [范围与现状](spec.md) · [数据模型](data-model.md)
 
-首轮底座交付四个 job 文件与测试环境入口的编排。以下运行验收随 step 实施开展。 [规格澄清](spec.md#session-2026-11-29)
+首轮交付四个 job 文件及各自的基础逻辑，运行验收随各文件的业务 step 实施。四个 job 完成后再设计测试环境流水线，核对同次制品交接、排队和放行结果。 [规格澄清](spec.md#session-2026-11-30)
 
 ## 1. 本地工具和基线
 
-以待验证的明确提交建立干净工作区。安装仓库锁定依赖及 mise 工具链。安装验收需要 Linux、Bash、curl、Node、npm、tar、jq、uv，真实挂载另需已初始化的隔离 Spec Kit 项目与 Specify。T008 用隔离 Vite 构建检查正式挂载产物及内存构建行为，不调用临时手动挂载脚本。容器验收需可用 Docker。
+以待验证的明确提交建立干净工作区。安装仓库锁定依赖及 mise 工具链。安装验收需要 Linux、Bash、curl、Node、npm、tar、jq、uv，真实挂载另需已初始化的隔离 Spec Kit 项目与 Specify。T008 用隔离 Vite 构建检查正式挂载产物及内存构建行为，不调用临时手动挂载脚本。技能归档由 Vite 在写盘构建时调用 GNU tar 生成。
 
 ```bash
 git rev-parse HEAD
@@ -31,41 +31,39 @@ git rev-parse HEAD
 pnpm --filter @foundry/skills run test:release
 ```
 
-| 用例         | 输入和操作                                                                                                                                   | 预期观察                                                                                                                                               |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 按环境选择   | 运行无参数的 `build` 以及显式 `--mode development`、`--mode release`、`--mode production`，加入集合与技能级开关夹具。 | 默认与显式 `production` 选择一致；各 mode 按配置过滤集合，`release` 生成测试发布材料。未知 mode 失败。 |
-| 安装器选包   | 生成两份标记不同的真实归档，用隔离 HTTPS 夹具提供倒序版本与根入口。分别默认选首条、显式选另一条，再分别让 SHA-256、长度和包内时间戳不一致。  | 请求的下载地址与实际安装文件都对应选中记录。三类失败各返回失败且无项目写入。默认挂载、--no-mount、--hidden 沿原接口复核。                              |
-| 持久化与顺序 | 在独立对象存储边界执行实际版本准备及发布逻辑，首发后补发旧提交，并模拟同目标连续请求、读表错误、条件冲突和中途写入失败。                     | 第一轮从确认缺失开始，第二轮置顶并保留首发。归档目录和 VERSION 同值。失败运行零重试、零未完整条目登记。                                                |
+| 用例         | 输入和操作                                                                                                                                      | 预期观察                                                                                                                  |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| 按环境选择   | 运行无参数的 `build` 以及显式 `--mode development`、`--mode release`、`--mode production`，加入集合与技能级开关夹具。                           | 默认与显式 `production` 选择一致；各 mode 按配置过滤集合，`release` 生成测试发布材料。未知 mode 失败。                    |
+| 安装器选包   | 生成两份标记不同的真实归档，用隔离 HTTPS 夹具提供倒序版本与根入口。分别默认选首条、显式选另一条，再分别让 SHA-256、长度和下载地址与版本不一致。 | 请求的下载地址与实际安装文件都对应选中记录。三类失败各返回失败且无项目写入。默认挂载、--no-mount、--hidden 沿原接口复核。 |
+| 持久化与顺序 | 在独立对象存储边界执行实际版本准备及发布逻辑，首发后补发旧提交，并模拟同目标连续请求、读表错误、条件冲突和中途写入失败。                        | 第一轮从确认缺失开始，第二轮置顶并保留首发。归档目录和 VERSION 同值。失败运行零重试、零未完整条目登记。                   |
 
-本地隔离门禁无需真实桶凭据。作业证据保留三组结果、被测提交、关键产物和失败阶段。失败、工具缺失和必需测试跳过均阻止放行。队列调度及 R2 对象语义还需实际平台前置验证。 [发布契约](contracts/build-and-publish.md)
+本地隔离门禁无需真实桶凭据。作业证据保留三组结果、被测提交、关键产物和失败阶段。失败、工具缺失和必需测试跳过均阻止放行。R2 对象语义沿上传 job 的技术前置验证。四个 job 完成后，在测试环境流水线联调阶段验证实际队列调度。 [发布契约](contracts/build-and-publish.md)
 
-### 容器构建与产物导出
+<a id="容器构建与产物导出"></a>
 
-这是 T008 的单独产物验收。从仓库根设置本次待验的 SOURCE_REVISION 为实际提交 SHA。Dockerfile 使用该提交的源码作为构建上下文，并按本地默认配置构建。依赖和导出放在隔离目录。
+### Vite 构建归档验收
+
+构建 job 用 mise 管理环境并执行技能包的 Vite 构建。依赖就绪后，从仓库根以相同命令验证隔离目录中的归档。
 
 ```bash
 (
   set -euo pipefail
-  : "${SOURCE_REVISION:?需要待验提交 SHA}"
-  docker_check_dir="$(mktemp -d)"
-  mkdir "$docker_check_dir/source"
-  git archive "$SOURCE_REVISION" | tar -xf - -C "$docker_check_dir/source"
-  docker buildx build \
-    --file "$docker_check_dir/source/packages/skills/deploy/Dockerfile" \
-    --target artifacts --output "type=local,dest=$docker_check_dir/artifacts" \
-    "$docker_check_dir/source"
-  test -f "$docker_check_dir/artifacts/VERSION"
-  test -f "$docker_check_dir/artifacts/curl/install.sh"
-  test -f "$docker_check_dir/artifacts/engine/install.sh"
-  test -f "$docker_check_dir/artifacts/skill/profile/conversation-recording/SKILL.md"
-  test ! -d "$docker_check_dir/artifacts/skill/eval"
-  tar -tzf "$docker_check_dir/artifacts/skills.tar.gz" |
-    grep -Fx -- 'skill/coding/document-changed-symbols/SKILL.md'
-  printf '容器构建提交与导出目录：%s %s\n' "$SOURCE_REVISION" "$docker_check_dir/artifacts"
+  archive_check_dir="$(mktemp -d)"
+  mise exec -- pnpm --filter @foundry/skills run build --mode release --outDir "$archive_check_dir"
+  archive="$archive_check_dir/core/payload.gz"
+  test -d "$archive_check_dir/core/payload/engine"
+  test -d "$archive_check_dir/core/payload/skill"
+  test -d "$archive_check_dir/docs"
+  tar -tzf "$archive" engine/install.sh skill/coding/document-changed-symbols/SKILL.md >/dev/null
+  mkdir "$archive_check_dir/extracted"
+  tar -xzf "$archive" -C "$archive_check_dir/extracted"
+  diff -qr "$archive_check_dir/core/payload" "$archive_check_dir/extracted"
+  test -s "$archive_check_dir/core/VERSION"
+  test -s "$archive_check_dir/core/install.sh"
 )
 ```
 
-记录待验 SHA、Docker 构建结果及 artifacts 的实际文件。按 [T008 确认的验收口径](implementation/T008.md)，未指定 Vite `--mode` 的容器构建按默认 `production` 选择，包含当前启用的 `profile`，不含仅开发模式启用的 `eval`，且保有 VERSION、安装入口与引擎入口。容器附带归档应包含已启用集合的技能成员。若缺可用 Docker 或含待验输入的真实提交，记录缺前置；本项不代替 T019 的生产发布验收。
+记录构建提交、实际归档成员和入口字节。构建 job 将归档随 `dist/` 交接，定版从同一归档生成版本记录。
 
 ## 3. 比较同源构建与交接候选
 
@@ -83,11 +81,11 @@ JS
   pnpm --filter @foundry/skills run build --mode release --outDir "$comparison_dir/first"
   pnpm --filter @foundry/skills run build --mode release --outDir "$comparison_dir/second"
   diff -qr "$comparison_dir/first" "$comparison_dir/second"
-  jq -e '.releaseTimestamp == "20261125T120905123Z"' "$comparison_dir/first/VERSION" >/dev/null
+  jq -e '.releaseTimestamp == "20261125T120905123Z"' "$comparison_dir/first/core/VERSION" >/dev/null
 )
 ```
 
-预期两份输出的文件相对路径和原字节一致。准备发布时从归档内的 `VERSION` 核对 `releaseTimestamp` 与候选对象键及版本表条目同值，再核对冻结归档的 SHA-256、字节长度及入口字节。归档可记录 tar/gzip 元数据差异，实际上传使用候选制品交接的原字节。
+预期两份输出的文件相对路径和原字节一致。准备发布时从构建的 `core/VERSION` 核对 `releaseTimestamp` 与候选对象键及版本表条目同值，再核对冻结归档的 SHA-256、字节长度及入口字节。Vite 按稳定路径顺序打包并统一成员时间，定版和上传复用本次生成的归档原字节。
 
 ## 4. 从测试桶回读同次对象
 

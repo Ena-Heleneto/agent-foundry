@@ -27,13 +27,15 @@ class AgentMessage:
 
 @dataclass(frozen=True)
 class MessageSpan:
-    """原记录的消息字节内容及其在文档内的字符位置。"""
+    """原话、展示正文及对应消息块在文档中的字符位置。"""
 
     start: int
     end: int
     label: str
     text: str
+    body: slice
     agent: AgentMessage | None = None
+    frame: str | None = None
 
 
 def event_time(value):

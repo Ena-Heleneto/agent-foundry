@@ -35,16 +35,16 @@ flowchart TD
 flowchart TD
     tests["同一提交三组门禁通过"]
     queue["等待同目标的发布槽位"]
-    build["构建取时并打包归档及入口"]
-    version["从归档 VERSION 校验发布标识"]
-    read["独立作业从 S3 下载旧表并在本地准备新表"]
+    build["Vite 构建归档并上传 dist Artifact"]
+    version["定版使用构建归档并生成 version.json"]
+    read["上传作业读取旧表并合并本次版本记录"]
     archive["条件创建归档并回读核验"]
     entry["写根入口并核对原字节"]
     register["按缺失或源 ETag 条件写表"]
     proof["回读同次对象并记录证据"]
     fail["终止本次部署并记录失败步骤"]
-    queue --> tests --> build --> version --> read
-    read -->|新表制品与源状态| archive --> entry --> register --> proof
+    queue --> tests --> build --> version
+    version -->|候选制品| read --> archive --> entry --> register --> proof
     version -. 包内标识无效 .-> fail
     read -. 读取或验证失败 .-> fail
     archive -. 上传或校验失败 .-> fail
@@ -69,18 +69,18 @@ flowchart TD
     exact["精确匹配唯一记录"]
     archive["按记录地址下载到临时目录"]
     verify["校验 SHA-256 与字节长度"]
-    version["隔离读取 VERSION 并核对时间戳"]
+    version["核对下载地址与选中版本"]
     project["写入项目并按参数调用引擎"]
     fail["报告原因，项目内容保持原样"]
     index --> choose
     choose -->|否| first
     choose -->|是| exact
-    first --> archive
-    exact --> archive
-    archive --> verify --> version --> project
+    first --> version
+    exact --> version
+    version --> archive --> verify --> project
     index -. 无有效表 .-> fail
     exact -. 匹配失败 .-> fail
     archive -. 下载失败 .-> fail
     verify -. 值不匹配 .-> fail
-    version -. 版本无效或不一致 .-> fail
+    version -. 地址与版本不一致 .-> fail
 ```

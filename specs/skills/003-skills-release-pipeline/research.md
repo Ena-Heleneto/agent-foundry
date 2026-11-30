@@ -24,7 +24,7 @@
 
 ## 候选身份、版本文件与安装校验
 
-**决定** 版本插件每次构建开始时读取一次当前 UTC 毫秒时间，格式为 YYYYMMDDTHHmmssSSSZ。VERSION 使用一份 UTF-8 JSON 对象，保存 packageVersion 与 releaseTimestamp。候选读取归档中的 VERSION，固定对象键和索引沿用其中的 releaseTimestamp。索引条目用 version、url、bytes、sha256。安装器先核对下载字节长度和 SHA-256，再在独立目录读取唯一常规 VERSION 成员，核对时间戳才进入项目写入。 [数据模型](data-model.md) · [安装契约](contracts/install.md) · [时间戳来源确认](requirements/raw/2026-11-27-release-timestamp-source.md)
+**决定** 版本插件每次构建开始时读取一次当前 UTC 毫秒时间，格式为 YYYYMMDDTHHmmssSSSZ。VERSION 使用一份 UTF-8 JSON 对象，保存 packageVersion 与 releaseTimestamp。定版读取同次构建的 `core/VERSION`，固定对象键和索引沿用其中的 releaseTimestamp。索引条目用 version、url、bytes、sha256。安装器核对 URL 对应的版本、实际下载长度和 SHA-256，通过后在隔离目录验证归档结构并进入项目写入。 [数据模型](data-model.md) · [安装契约](contracts/install.md) · [时间戳来源确认](requirements/raw/2026-11-27-release-timestamp-source.md)
 
 **理由** 公共部署工作流原先把整份 VERSION 拼进归档名，T009 接通 `packageVersion` 字段读取。README 中的 SemVer 是示例，当前安装源的公网地址是占位。仓库未发现仍消费旧公网入口或 SemVer 索引的证据。现有隐藏脚本旧包布局兼容有测试，需要保留。两次清洁构建使用相同源码、依赖与固定测试时钟，比较解包文件全集及原字节。实际交接校验同一原始归档的字节及 SHA-256。 [现行工作流](../../../.github/workflows/skills-deploy-common.yml) · [安装源](../../../packages/skills/build/plugins/vite-plugin-curl/install.source.sh) · [隐匿契约测试](../../../packages/skills/tests/distribution/hidden-contract.test.mjs) · [Node Hash API](https://nodejs.org/api/crypto.html#cryptocreatehashalgorithm-options)
 
@@ -34,13 +34,13 @@
 
 ## CI 交接与同目标顺序
 
-**决定** 由事件流水线统一编排四个可复用 job，并在发布流水线上按目标分组，覆盖定版读表到上传回读，沿用 queue: max 和 cancel-in-progress: false 的决策。首轮仅拆分文件和编排测试环境入口，跨 job 交接和并发行为随 step 实施取证。同一运行的 artifacts 交接归档、安装入口与候选元数据，再交接更新索引及基准 ETag 或已确认缺失状态。发布作业显式复核文件摘要、字节、源码 SHA、发布标识和目标。构建与测试可检出候选源码。持有 R2 凭据的作业只运行当前受信工作流版本中的版本管理脚本。 [CI 制品](https://docs.github.com/en/actions/tutorials/store-and-share-data) · [GitHub 并发控制](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) · [复用工作流](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows)
+**决定** 先完成四个可复用 job 文件的基础结构，再逐文件实现和验证业务 step。四个 job 完成后设计事件流水线并验证跨 job 交接和排队。发布流水线按目标分组，覆盖上传读表到回读，沿用 queue: max 和 cancel-in-progress: false 的决策。同次运行的 artifacts 交接归档、安装入口与本次版本记录。上传作业读取、合并版本表并使用源状态条件写回。流水线核对构建与测试的源码 SHA，上传核对制品摘要、字节、发布标识和目标。构建与测试可检出候选源码。持有 R2 凭据的作业只运行当前受信工作流版本中的版本管理脚本。 [实施顺序确认](spec.md#session-2026-11-30) · [CI 制品](https://docs.github.com/en/actions/tutorials/store-and-share-data) · [GitHub 并发控制](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) · [复用工作流](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows)
 
 **理由** GitHub 可将同组至多 100 个运行置于等待，满额后额外运行会被平台取消。完成顺序由实际队列和运行结果确定。只对上传作业加锁会给多个准备作业同读旧索引的窗口。跨 job 的制品传输摘要提示本身不足以阻止坏候选部署，需要硬失败的文件级核对。
 
 **备选** 单 job 合并步骤绕过用户要求的独立作业。默认的单等待项可能替换未开始发布。额外持久队列在当前两环境规模下会引入新的状态和外部基础设施。
 
-**前置验证** 在隔离运行证明本仓库接受队列语法，连续三次同目标触发时有正在运行、排队和后入队的独立记录，后一轮读表发生在前一轮结束后。检查平台满额、取消和超时可见性，以及跨 job 制品身份、校验失败、环境变量可见性、触发 SHA 与旧运行重跑拒绝。没有远端运行授权时保留待验证状态。 [GitHub Actions 限制](https://docs.github.com/en/actions/reference/limits) · [运行变量](https://docs.github.com/en/actions/reference/workflows-and-actions/variables)
+**前置验证** 四个 job 完成后，在流水线联调中用隔离运行证明本仓库接受队列语法。连续三次同目标触发时有正在运行、排队和后入队的独立记录，后一轮读表发生在前一轮结束后。检查平台满额、取消和超时可见性，以及跨 job 制品身份、校验失败、环境变量可见性、触发 SHA 与旧运行重跑拒绝。没有远端运行授权时保留待验证状态。 [GitHub Actions 限制](https://docs.github.com/en/actions/reference/limits) · [运行变量](https://docs.github.com/en/actions/reference/workflows-and-actions/variables)
 
 ## R2 条件写与失败结果
 
@@ -64,6 +64,6 @@
 
 **决定** 现行 skills-test 使用触发提交和只读 checkout 权限，调用三组测试。复用隔离的 Vite、引擎、Spec Kit 挂载和真实安装夹具。连续发布用实际准备及发布逻辑与可控的隔离对象存储边界，不在每次 CI 门禁连真实 R2。缺工具、断言失败或必需用例被跳过均不放行。以同次运行中的三个结果和被测 SHA 驱动后续部署。 [验收指南](quickstart.md) · [现行门禁](../../../.github/workflows/skills-test.yml) · [HTTPS 测试源](../../../packages/skills/tests/distribution/helpers/https-source.mjs)
 
-**理由** 本地历史基线为四组 Node 64 项和 Python 39 项通过，Node 运行前隔离补齐 jq。旧 runner-archive 与 pipeline-workflow 因引用已删除工作流失败，实际断言需按当前入口复用。技能包 check-types 在已有预设 dist 的工作区通过，干净安装需先构建预设依赖。历史基线的类型检查遗漏动态挂载插件，纳入后复现捕获组引发的 `TS2345`。T008 已将插件纳入常规类型检查并修复解析输入，缺少 `description` 的回归通过。 [历史基线与当前验收](spec.md#当前分支依据) · [T008 分项验证](implementation/T008.md#分项修复与剩余验收) · [预设导出](../../../packages/preset-config/package.json)
+**理由** 本地历史基线为四组 Node 64 项和 Python 39 项通过，Node 运行前隔离补齐 jq。旧 runner-archive 与 pipeline-workflow 因引用已删除工作流失败，实际断言需按当前入口复用。技能包 check-types 在已有预设 dist 的工作区通过，干净安装需先构建预设依赖。历史基线的类型检查遗漏动态挂载插件，纳入后复现捕获组引发的 `TS2345`。T008 已将插件纳入常规类型检查并修复解析输入，缺少 `description` 的回归通过。 [历史基线与当前验收](spec.md#历史基线与当前验收) · [T008 分项验证](implementation/T008.md#分项修复与剩余验收) · [预设导出](../../../packages/preset-config/package.json)
 
 **备选** 继续使用占位通过或只断言 YAML 文本无法证明本次产物和安装结果。复用全部旧测试入口会夹带已退役的工作流和缺失场景。首次外部失败验证与跨 job 契约分别留证，真实 release 桶部署和公网实际消费各按相应条件运行。

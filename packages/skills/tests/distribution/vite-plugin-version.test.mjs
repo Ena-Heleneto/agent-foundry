@@ -39,7 +39,7 @@ function createVersionBuild(t) {
 }
 
 /**
- * 读取真实构建中每个输出交付的 VERSION。
+ * 读取真实构建中每个输出交付的 core/VERSION。
  * @param {import('vite').InlineConfig} config 当前构建配置。
  * @returns {Promise<string[]>} 各输出的版本文件原始文本。
  */
@@ -53,7 +53,7 @@ async function buildVersions(config) {
     /**
      * 当前输出中版本插件交付的文件资产。
      */
-    const asset = bundle.output.find(output => output.type === 'asset' && output.fileName === 'VERSION')
+    const asset = bundle.output.find(output => output.type === 'asset' && output.fileName === 'core/VERSION')
     assert.ok(asset && typeof asset.source === 'string')
     return asset.source
   })

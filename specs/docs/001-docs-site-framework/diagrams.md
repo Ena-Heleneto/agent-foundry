@@ -6,11 +6,11 @@
 
 **用途**：解释单个章节模型从浏览器初始化到成功渲染或回退静态内容的状态关系。此处“客户端”指访客的浏览器，“回退”指模型不可用时仍显示静态替代，并非跳转离开页面。
 
-**计划代码位置**：`apps/docs/app/components/ModelScene.client.vue` 提供浏览器端模型区域；`apps/docs/app/components/HomeSection.vue` 持有包名、正文、静态替代与模型区域；`apps/docs/app/pages/index.vue` 组合 Skills 和 MCP 章节。
+**计划代码位置**：`apps/docs/app/components/home/model-scene.client.vue` 提供浏览器端模型区域；`apps/docs/app/components/home/section.vue` 持有包名、正文、静态替代与模型区域；`apps/docs/app/pages/index.vue` 组合 Skills 和 MCP 章节。
 
 ```mermaid
 flowchart TD
-    A["SSR 输出章节文字、全局入口和静态替代"] --> B["浏览器加载独立 ModelScene 客户端组件"]
+    A["SSR 输出章节文字、全局入口和静态替代"] --> B["浏览器加载独立 home-model-scene 客户端组件"]
     B --> C{"WebGL / 资源初始化成功？"}
     C -->|成功| D["渲染本章 3D 模型"]
     C -->|失败或异常| E["释放本章已创建资源"]

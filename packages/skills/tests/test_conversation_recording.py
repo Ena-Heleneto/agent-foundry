@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 import re
 import shlex
-from shutil import copytree
+from shutil import copytree, which
 import sqlite3
 import subprocess
 import sys
@@ -887,6 +887,62 @@ output.write_text(json.dumps({{"title": "合成标题"}}, ensure_ascii=False))
         self.callback("Stop", last_assistant_message="新轮回复")
         self.assertTrue(self.record.read_text().startswith(f"{legacy}\n---\n\n## "))
         self.assertIn("### 主代理 · 回复\n\n新轮回复", self.record.read_text())
+
+    def test_project_eslint_formats_saved_markdown_and_keeps_turns_resumable(self):
+        """已安装的 Hook 按目标项目规则保存，直接运行 ESLint 后仍可续写。"""
+        workspace = SOURCE.parents[4]
+        eslint = workspace / "node_modules/eslint/bin/eslint.js"
+        if not eslint.is_file() or which("pnpm") is None:
+            self.skipTest("需要当前工作区已安装的 ESLint 和 pnpm")
+        self.install()
+        self.seed_turn()
+        self.callback("UserPromptSubmit", prompt="旧轮原话")
+        self.callback("Stop", last_assistant_message="旧轮回复")
+
+        (self.repo / "eslint.config.ts").symlink_to(workspace / "eslint.config.ts")
+        (self.repo / "node_modules").symlink_to(workspace / "node_modules", target_is_directory=True)
+        self.next_parent_turn("2026-11-27T12:00:00Z")
+        prompt = "| 项目 | 值 |\n| --- | --- |\n| 长表格项 | 内容 |\n\n原话有破折号 \u2014 以及行尾空格  "
+        self.assertEqual(self.callback("UserPromptSubmit", prompt=prompt), {})
+        saved = self.record.read_text()
+        self.assertIn("| 项目     | 值   |", saved)
+        self.assertEqual(self.callback("UserPromptSubmit", prompt=prompt), {})
+        self.assertEqual(self.record.read_text(), saved)
+
+        output = "工具行尾两个空格  \n```\n~~~\n日志末行  "
+        self.assertEqual(self.callback("PostToolUse", tool_name="Bash", tool_use_id="probe",
+                                       tool_input={"cmd": "cat README.md"}, tool_response=output), {})
+        mixed_output = "工具原文 \u2014 原值\r\n下一行\r下一段"
+        self.assertEqual(self.callback("PostToolUse", tool_name="Bash", tool_use_id="mixed-output",
+                                       tool_input={"cmd": "cat example.log"}, tool_response=mixed_output), {})
+        reply = "格式化后的回复\n\n1. 第一项\n\n---\n\n```text\n未闭合的围栏"
+        self.assertEqual(self.callback("Stop", last_assistant_message=reply), {})
+        detail = self.record.parent / f"details/{self.turn}.md"
+        self.assertIn(output, detail.read_text())
+        self.assertIn(f"[查看经过](details/{self.turn}.md)", self.record.read_text())
+        before = [file.read_bytes() for file in (self.record, detail)]
+        formatted = subprocess.run(["pnpm", "exec", "eslint", "--fix", str(self.record), str(detail)],
+                                   cwd=self.repo, env=self.env, text=True, capture_output=True)
+        self.assertEqual(formatted.returncode, 0, formatted.stderr or formatted.stdout)
+        self.assertEqual([file.read_bytes() for file in (self.record, detail)], before)
+
+        self.next_parent_turn("2026-11-28T12:00:00Z")
+        self.assertEqual(self.callback("UserPromptSubmit", prompt="续写消息"), {})
+        self.assertEqual(self.callback("Stop", last_assistant_message="续写答复"), {})
+        current = self.record.read_text()
+        self.assertEqual(current.count("### 用户 · 发起"), 3)
+        self.assertEqual(current.count("### 用户 · 补充"), 0)
+        self.assertEqual(current.count("### 主代理 · 回复"), 3)
+        inspected = subprocess.run([sys.executable, "-B", "-c", (
+            "import json, sys; from pathlib import Path; from recording.record import detail_signature, record_sections; "
+            "_, messages, _ = record_sections(sys.stdin.read()); "
+            "_, events = detail_signature(Path(sys.argv[1]).read_bytes().decode()); "
+            "print(json.dumps([[message.text for message in messages], [raw for _, _, raw, _ in events]]))"
+        ), str(detail)], cwd=self.repo / ".agents/skills/conversation-recording", input=current, text=True, capture_output=True,
+            check=True)
+        messages, tool_payloads = json.loads(inspected.stdout)
+        self.assertEqual(messages, ["旧轮原话", "旧轮回复", prompt, reply, "续写消息", "续写答复"])
+        self.assertIn(mixed_output + "\n", tool_payloads)
 
     @staticmethod
     def turn_date():
