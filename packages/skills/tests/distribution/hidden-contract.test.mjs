@@ -7,8 +7,8 @@ import { dirname, join, relative } from 'node:path'
 import process from 'node:process'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { createEngineInstallScript } from '../../build/plugins/vite-plugin-engine/install-script.ts'
-import { createHiddenInstallScript } from '../../build/plugins/vite-plugin-engine/sub-plugins/vite-plugin-hidden-install/index.ts'
+import { createEngineInstallScript } from '../../build/core/vite-plugin-engine/install-script.ts'
+import { createHiddenInstallScript } from '../../build/core/vite-plugin-engine/sub-plugins/vite-plugin-hidden-install/index.ts'
 import { minifyShellScript } from '../../build/utils/minify-shell-script.ts'
 import { createHttpsSource } from './helpers/https-source.mjs'
 import { createSandbox } from './sandbox.mjs'
@@ -16,7 +16,7 @@ import { createSandbox } from './sandbox.mjs'
 /**
  * 两组安装测试共用的正式入口源码位置。
  */
-const installerSource = new URL('../../build/plugins/vite-plugin-curl/install.source.sh', import.meta.url)
+const installerSource = new URL('../../build/core/vite-plugin-curl/install.source.sh', import.meta.url)
 
 /**
  * 在隔离环境运行实际命令，保留标准输出和退出状态。
@@ -373,7 +373,7 @@ function installerFixture(t, names, {
     write(source, 'engine/install.sh', engineSource ?? createEngineInstallScript([mountPath.slice('engine/'.length)]))
   assert.equal(run(sandbox, 'tar', ['-czf', archive, '-C', source, '.']).status, 0)
   write(sandbox.root, 'release.json', JSON.stringify([
-    { version: '0.1.0', url: 'https://fixture.invalid/content.tar.gz', md5: createHash('md5').update(readFileSync(archive)).digest('hex') },
+    { version: '0.1.0', url: 'https://fixture.invalid/content.tar.gz', sha256: createHash('sha256').update(readFileSync(archive)).digest('hex') },
   ]))
   write(sandbox.root, 'bin/curl', `#!/usr/bin/env bash
 set -eu
@@ -480,14 +480,13 @@ function publishArchive({ sandbox, source }, key, version, members, format = 'pa
   const created = run(sandbox, 'python3', [archiveProbe, 'create', archive, description, format])
   assert.equal(created.status, 0, created.stderr)
   /**
-   * 列表含现行脚本读取的 MD5，并为后续 T012 保留新校验字段。
+   * 版本表记录归档原字节的 SHA-256 和长度。
    */
   const bytes = readFileSync(archive)
   source.files.set(path, bytes)
   return {
     version,
     url: `${source.url}${path}`,
-    md5: createHash('md5').update(bytes).digest('hex'),
     sha256: createHash('sha256').update(bytes).digest('hex'),
     bytes: bytes.length,
   }
@@ -636,6 +635,31 @@ test('T011 拒绝异常 VERSION 和归档成员且项目零写入', async (t) =>
    */
   for (const { label, members, extra, reason, format } of cases)
     await t.test(label, scenario => expectArchiveRejection(scenario, members ?? [version, ...installable, extra], reason, format))
+})
+
+test('归档 SHA-256 不符时安装入口拒绝写入项目', (t) => {
+  /**
+   * 保留原发布记录，只替换下载服务提供的归档字节。
+   */
+  const sandbox = installerFixture(t, ['current'])
+  if (!sandbox)
+    return
+  /**
+   * 将一个额外字节写进隔离下载源。
+   */
+  const archive = readFileSync(join(sandbox.root, 'content.tar.gz'))
+  write(sandbox.root, 'content.tar.gz', Buffer.concat([archive, Buffer.from([0])]))
+  /**
+   * 记录安装前的项目目录与文件原字节。
+   */
+  const before = snapshotProject(sandbox.project)
+  /**
+   * 实际入口应在解包和安装之前报告摘要不符。
+   */
+  const result = install(sandbox, '--no-mount')
+  assert.equal(result.status, 2, result.stderr)
+  assert.match(result.stderr, /SHA-256 校验失败/u)
+  assert.deepEqual(snapshotProject(sandbox.project), before)
 })
 
 test('安装入口仅在 --hidden 时隐匿本次复制的技能', (t) => {

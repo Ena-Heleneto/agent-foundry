@@ -6,7 +6,7 @@ description: "Agent Foundry 文档站框架的实现任务"
 
 **Input**: `specs/docs/001-docs-site-framework/` 中的 `spec.md`、`plan.md`、`mvu.md`、`research.md`、`data-model.md`、`contracts/site-navigation.md` 与 `quickstart.md`
 
-先搭建并验收全站骨架，再沿用骨架逐模块填充业务内容。每个 checkbox 记录该任务的工程状态，详细方案在开工前写入 `implementation/<Task ID>.md`。
+基础页面、样例文档包和桌面导航已验收。接下来先推进首页，再补手机菜单和整站导航验收，随后填充其他模块内容。每个 checkbox 记录该任务的工程状态，详细方案在开工前写入 `implementation/<Task ID>.md`。
 
 ## Phase 1: Setup（共享技术前置）
 
@@ -16,52 +16,55 @@ description: "Agent Foundry 文档站框架的实现任务"
 
 ## Phase 2: 搭建基础骨架的路由和布局
 
-让五个模块和样例集合有可访问的页面容器。每个模块先用可区分的标题和占位区，四套布局提供共享顶栏、主内容区和适用的侧栏位置。
+让五个模块和样例集合有可访问的页面容器。各模块先用可区分的标题和占位区，默认布局提供共享顶栏和主内容区。T002 与 T003 的条目保留当时的实施和验收记录。 [当前布局要求](spec.md#functional-requirements)
 
 - [x] T002 沿用 `apps/docs/app/app.vue`，在 `apps/docs/app/layouts/` 用 Nuxt UI 页面组件搭建 `home`、`skill`、`work-with-speckit`、`empty` 四套布局，预留顶栏、主区和适用侧栏。按导航契约建立 `/`、`/skills`、`/skills/{collection}`、`/mcp`、`/workflow`、`/development` 的最小页面。逐项核对五个模块入口及既有安装指南的直达与刷新，未知文档继续返回 404。 [实施及验收](implementation/T002.md)
-- [ ] T009 在 `apps/docs/app/data/skills.ts` 提供 `frontend`、`workflow` 两个可替换样例集合及每集合至少一个技能，保存集合标识、名称、说明占位、技能标识、技能名和归属。样例集合页用此数据识别有效集合，两处集合导航共用这份数据。用两个样例验证稳定标识能定位对应集合页。
+- [x] T009 在样例文档包可安装后，在 `apps/docs` 声明并安装该依赖，通过 `apps/docs/content.config.ts` 让 Nuxt Content 扫描 `frontend`、`workflow` 两个集合及各自技能。集合路由和后续两处导航共用发现结果。验收集合页直达、刷新，以及更新包以移除、恢复集合后的 404 和恢复访问。 [实施与验收](implementation/T009.md#本次验收)
 
 ## Phase 3: 接通并验收基础骨架的全局导航
 
-US1（P1）用最小页面验收整站入口。桌面和手机读者能切换四个文档模块、用品牌返回首页，并在技能模块通过子菜单打开样例集合。
+US1（P1）的桌面顶栏已接入默认布局。手机端菜单及整站联验排在首页模型接入与回退验证之后。 [当前顶栏](../../../apps/docs/app/components/layout/default/navigation.vue)
 
-- [ ] T003 [US1] 在 `apps/docs/app/components/docs/global-navigation.vue` 实现桌面品牌、四个一级入口及仅在技能模块显示的集合子菜单，并接入四套布局的共享顶栏。品牌指向 `/`，各入口采用导航契约的路径，集合子菜单读取 T009 的样例数据。
+- [x] T003 [US1] 在 `apps/docs/app/components/docs/global-navigation.vue` 实现桌面品牌、四个一级入口及仅在技能模块显示的集合子菜单，并接入四套布局的共享顶栏。品牌指向 `/`，各入口采用导航契约的路径，集合子菜单读取 T009 的样例数据。 [实施与验收](implementation/T003.md#实际验收)
+
+## Phase 4: 填充首页章节和 3D
+
+US2（P1）先交付可纵向翻阅的静态章节，再为两章接入相互独立的模型。桌面和手机分别测试模型失败和 WebGL 不可用，核对本章静态替代、另一章和正文。手机全局菜单接通后完成导航联验。
+
+- [x] T007 [US2] 沿用首页 `apps/docs/app/pages/home.vue`，用 `apps/docs/app/components/home/section.vue` 实现 Skills、MCP 两个纵向全屏章节。SSR 呈现包名、可替换占位正文和静态替代，桌面和手机均可按顺序翻阅并读取内容。 [实施与验收](implementation/T007.md#实际验收)
+- [ ] T006 [US2] 在 `apps/docs/package.json` 和 `pnpm-lock.yaml` 加入 Three.js，用 `apps/docs/app/components/home/model-scene.client.vue` 的最小场景验证客户端渲染隔离。分别触发 WebGL 不可用和资源加载失败，核对失败可捕获、已创建资源可释放。将实测状态和失败转移更新到 [技术图示](diagrams.md)，运行 docs 类型检查和构建。
+- [ ] T008 [US2] 复用 T006 验证通过的 `home/model-scene.client.vue`，在 T007 的两章分别接入独立 Three.js 模型与失败回退。逐章注入模型加载失败，确认本章替代可见、另一章正常、共享菜单可操作。手机端全局菜单联验随 T005 完成。按实际实现复核技术图示。 [技术图示](diagrams.md)
+
+### 手机菜单和整站导航联验
+
 - [ ] T004 [US1] 在 `apps/docs/app/components/docs/mobile-global-menu.vue` 接入可开关的手机全局菜单，提供四个一级入口及技能模块的集合子菜单。在开发服务操作菜单开关和各链接，确认集合链接进入对应骨架页，桌面导航亦可使用。
-- [ ] T005 [US1] 在 `apps/docs/app/pages/[...slug].vue` 保持未知文档的 404 和「文档不存在」提示。用桌面和手机从五个模块操作全局导航、品牌和技能集合入口，逐项直达并刷新 `/`、`/skills`、`/mcp`、`/workflow`、`/development`、`/getting-started/installation`，并核对未知文档的 404 和提示。US1 浏览器验收通过后进入内容填充。
+- [ ] T005 [US1] 在 `apps/docs/app/pages/[...slug].vue` 保持未知文档的 404 和「文档不存在」提示。用桌面和手机从五个模块操作全局导航、品牌和技能集合入口，逐项直达并刷新 `/`、`/skills`、`/mcp`、`/workflow`、`/development`、`/getting-started/installation`，并核对未知文档的 404 和提示。在手机上分别模拟两个首页模型加载失败和 WebGL 不可用，核对四个文档入口仍可访问，补齐 US2 导航联验。US1 浏览器验收通过后推进其余模块内容。
 
-## Phase 4: 填充技能集合与详情
+## Phase 5: 填充技能集合与详情
 
-US3（P1）先让样例详情地址可用，再把两级目录接到技能布局的侧栏。使用两个样例集合及各自技能独立验收两处入口一致、目录操作、内容、直达、刷新和 404。
+US3（P1）先让样例详情地址可用，再把两级目录接到技能页面的侧栏。使用两个样例集合及各自技能独立验收两处入口一致、目录操作、内容、直达、刷新和 404。
 
-- [ ] T011 [US3] 复用 `skill` 布局和 T009 数据，在 `apps/docs/app/pages/skills/[collection]/index.vue` 填充可替换的说明区域，在 `apps/docs/app/pages/skills/[collection]/[skill].vue` 提供详情路由，显示技能名称、所属集合和「文档待补充」。
-- [ ] T010 [US3] 在 `apps/docs/app/components/skills/directory.vue` 使用 T009 的同一份数据生成侧栏两级目录，接入 T011 的集合和技能地址。操作集合展开和收起、手机目录开关，核对当前集合和技能标记，以及与 `docs/global-navigation.vue` 一致的集合名称和目标。
+- [ ] T011 [US3] 复用默认布局和 T009 数据，在 `apps/docs/app/pages/skills/[collection]/index.vue` 填充可替换的说明区域，在 `apps/docs/app/pages/skills/[collection]/[skill].vue` 提供详情路由，显示技能名称、所属集合和「文档待补充」。
+- [ ] T010 [US3] 在 `apps/docs/app/components/skills/directory.vue` 使用 T009 的同一份数据生成侧栏两级目录，接入 T011 的集合和技能地址。操作集合展开和收起、手机目录开关，核对当前集合和技能标记，以及与 `layout/default/navigation.vue` 一致的集合名称和目标。
 - [ ] T012 [US3] 在集合和详情路由对无效集合、技能返回 404 和「文档不存在」提示。直达并刷新各样例的集合及技能地址，确认 `/skills` 的展示范围为 T009 样例目录。
 
-## Phase 5: 填充 Spec Kit 栏目和占位文档
+## Phase 6: 填充 Spec Kit 栏目和占位文档
 
 US4（P1）在骨架内填入两个可替换栏目和两类占位文档。桌面和手机独立验收栏目切换，以及两个文档入口的直达与刷新。
 
 - [ ] T013 [US4] 在 `apps/docs/app/data/workflow.ts` 定义至少两个示例栏目，提供标识、可替换的名称、标题和正文。在 `apps/docs/app/pages/workflow/[section].vue` 和 `apps/docs/app/components/workflow/navigation.vue` 接入栏目路由及一级侧栏，在桌面和手机切换栏目时核对 URL、选中态、标题及正文同步。
-- [ ] T014 [US4] 在 `apps/docs/app/pages/mcp.vue` 和 `apps/docs/app/pages/development.vue` 的 `empty` 布局页填入各自的标题和占位说明。从共享菜单进入，再直接打开并刷新 `/mcp`、`/development`，核对各页内容与入口。
-
-## Phase 6: 填充首页章节和 3D
-
-US2（P1）先交付可纵向翻阅的静态章节，再为两章接入相互独立的模型。桌面和手机分别使每章模型失败或 WebGL 不可用，核对本章静态替代、另一章、正文和全局导航。
-
-- [ ] T007 [US2] 沿用 T002 的 `apps/docs/app/pages/index.vue`，用 `apps/docs/app/components/home/section.vue` 实现 Skills、MCP 两个纵向全屏章节。SSR 呈现包名、可替换占位正文和静态替代，桌面和手机均可按顺序翻阅并读取内容。
-- [ ] T006 [US2] 在 `apps/docs/package.json` 和 `pnpm-lock.yaml` 加入 Three.js，用 `apps/docs/app/components/home/model-scene.client.vue` 的最小场景验证客户端渲染隔离。分别触发 WebGL 不可用和资源加载失败，核对失败可捕获、已创建资源可释放。将实测状态和失败转移更新到 [技术图示](diagrams.md)，运行 docs 类型检查和构建。
-- [ ] T008 [US2] 复用 T006 验证通过的 `home/model-scene.client.vue`，在 T007 的两章分别接入独立 Three.js 模型与失败回退。逐章注入模型加载失败，确认本章替代可见、另一章正常、共享菜单可操作，并按实际实现复核 [技术图示](diagrams.md)。
+- [ ] T014 [US4] 在使用默认布局的 `apps/docs/app/pages/mcp.vue` 和 `apps/docs/app/pages/development.vue` 填入各自的标题和占位说明。从共享菜单进入，再直接打开并刷新 `/mcp`、`/development`，核对各页内容与入口。
 
 ## Phase 7: User Story 5 - 在技能包产物就绪后接入集合说明（Priority: P2）
 
-**Goal**: 从技能包实际 `dist/docs` 读取集合说明，遵守省略、`true`、文件名、`false` 和缺失文件规则；缺失隔离于单个集合。
+**Goal**: 安装技能包提供的正式文档包，通过 Nuxt Content 扫描其集合说明。生产端遵守省略、`true`、文件名、`false` 和缺失文件规则，缺失隔离于单个集合。
 
-**Independent Test**: 使用技能包真实构建并验收的 `dist/docs`，验证省略/`true` 读 README、字符串读取指定文件、`false` 不读取、缺文件告警并占位且其他集合继续显示。
+**Independent Test**: 安装由技能包真实构建并验收的文档包，验证 Nuxt Content 对五类生产端配置结果的扫描与展示。省略/`true` 对应 README，字符串对应指定文件，`false` 跳过，缺文件告警并占位且其他集合继续显示。
 
 ### Implementation
 
-- [ ] T015 [US5] 在实现 `apps/docs/` 接入前确认 `packages/skills` 已交付并通过其发布流程验收的真实 `dist/docs` 产物；将源产物路径、元数据字段及默认 README/指定文件布局记录在 `specs/docs/001-docs-site-framework/analysis/` 的实际验收材料中，前置缺失时记录缺项与恢复条件，不以临时模拟内容判定已接入。
-- [ ] T016 [US5] 在 `apps/docs/content.config.ts`、`apps/docs/nuxt.config.ts` 及 `apps/docs/app/` 按真实产物接入各集合说明；省略或 `true` 读取默认 README、字符串读取集合目录指定文件、`false` 跳过说明；分别以真实五类输入验收，缺文件警告准确定位且仅影响该集合，其他有效说明仍展示。
+- [ ] T015 [US5] 确认 `packages/skills` 已交付通过发布流程验收的可安装文档包及其 `dist/docs` 产物。在 `specs/docs/001-docs-site-framework/analysis/` 记录依赖标识、实际内容入口、元数据及默认 README/指定文件布局。前置缺失时记录缺项与恢复条件。
+- [ ] T016 [US5] 在 `apps/docs` 安装正式文档包依赖，由 `apps/docs/content.config.ts` 配置 Nuxt Content 扫描并接入集合说明。逐项核对省略、`true`、指定文件、`false` 和缺文件五种真实构建输入的结果，包括告警定位、单集合占位与其他集合说明正常展示。
 
 ## Phase 8: User Story 6 - 一次启动将原型页面和状态转换为可编辑画板（Priority: P2）
 
@@ -86,11 +89,13 @@ US2（P1）先交付可纵向翻阅的静态章节，再为两章接入相互独
 
 ## 依赖与执行顺序
 
-1. **基础骨架。** 复用 T001 的兼容验收，执行 T002 → T009 → T003 → T004 → T005。用最小占位页验收 US1，明确全站路由、布局和导航可以复用。
-2. **内容填充。** US1 通过后，推荐按技能（T011 → T010 → T012）、Spec Kit 和占位页（T013 → T014）、首页（T007 → T006 → T008）推进。先验证技能地址和其他文档页能复用骨架。三个故事可按文件隔离推进并各自验收，Three.js 验证通过是 T008 的前置。
-3. **正式集合说明。** 样例技能集合页和真实、已通过发布流程验收的 `dist/docs` 就绪后，执行 T015 → T016。样例站点可先验收。
-4. **Figma 转换。** T017–T021 已独立验收。原型及编辑权限支持盘点、实测和试转，代表性批次通过后才运行全量，随后把实际方法写入规格。 [转换验收](analysis/figma-conversion.md)
-5. **收尾。** T022 验收已具备前置的范围并记录缺项，T023 在最后执行。
+1. **已有基础。** T001 → T002 → T009 → T003 已验收，可复用 Nuxt UI、默认布局、样例文档包和桌面顶栏。
+2. **首页。** 先做 T007，再完成 T006 的技术验证和 T008 的模型接入、失败回退核验。Three.js 验证通过是模型接入的前置。
+3. **手机导航和整站联验。** T004 → T005。手机菜单就绪后，复验整站入口和模型失败时的手机全局导航。
+4. **其余页面内容。** US1 验收通过后推进技能（T011 → T010 → T012）、Spec Kit 和占位页（T013 → T014）。两类内容可按文件隔离实施并各自验收。
+5. **正式集合说明。** 样例技能集合页和真实、已通过发布流程验收的可安装文档包就绪后，执行 T015 → T016。样例站点可用样例包先行验收。
+6. **Figma 转换。** T017–T021 已独立验收。原型及编辑权限支持盘点、实测和试转，代表性批次通过后才运行全量，随后把实际方法写入规格。 [转换验收](analysis/figma-conversion.md)
+7. **收尾。** T022 验收已具备前置的范围并记录缺项，T023 在最后执行。
 
 ## Notes
 

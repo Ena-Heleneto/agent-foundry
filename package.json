@@ -26,6 +26,8 @@
     "postinstall": "pnpm prepare:workspace"
   },
   "devDependencies": {
+    "@deepseek-ai/cordis-plugin-group": "catalog:",
+    "@deepseek-ai/dsh": "catalog:",
     "@foundry/preset-config": "workspace:*",
     "eslint": "catalog:dev",
     "prettier": "catalog:dev",

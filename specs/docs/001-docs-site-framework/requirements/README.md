@@ -6,6 +6,10 @@
 
 当前可用于规格的是需求文字、原型提示词、现有站点源码和公开的产品文档。正式章节与目录留待后续交付。真实原型入口或可运行的源码、Figma Design 的可编辑目标、技能包的文档产物均是后续实测的前置。 [站点范围与技术验证](../spec.md#assumptions)
 
+## 2026-12-01 文档包接入澄清
+
+文档由来源包构建成可安装的文档包，`apps/docs` 将其作为依赖安装，Nuxt Content 扫描已安装的文档供路由和导航查询。技能模块沿用原始需求的 `dist/docs` 文档产物。 [本轮原话](raw/2026-12-01-doc-package-consumption.md) · [技能模块原始需求](raw/2026-11-20-a.md#skill) · [当前规格](../spec.md#session-2026-12-01)
+
 ## 原始材料
 
 - 本轮执行输入从 `temp/a/speckit-prompt.md` 移入，保留归档时原文。 [Spec Kit 提示词](prompts/speckit-prompt.md)

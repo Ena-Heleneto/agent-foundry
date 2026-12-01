@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -184,7 +185,14 @@ test('自定义输出目录同时接收入口、技能正文和附件', (t) => {
      */
     const output = resolve(fixture.root, outDir)
     assert.deepEqual(readdirSync(output).sort(), ['core', 'docs'])
-    assert.deepEqual(readdirSync(join(output, 'core')).sort(), ['VERSION', 'install.sh', 'payload', 'payload.gz'])
+    assert.deepEqual(readdirSync(join(output, 'core')).sort(), ['VERSION.JSON', 'install.sh', 'payload', 'payload.gz'])
+    /**
+     * 版本文件保留构建标识，并记录同目录归档的摘要。
+     */
+    const version = JSON.parse(readFileSync(join(output, 'core/VERSION.JSON'), 'utf8'))
+    assert.ok(version.packageVersion)
+    assert.match(version.releaseTimestamp, /^\d{8}T\d{9}Z$/u)
+    assert.equal(version.sha256, createHash('sha256').update(readFileSync(join(output, 'core/payload.gz'))).digest('hex'))
     assert.deepEqual(readdirSync(join(output, 'core/payload')).sort(), ['engine', 'skill'])
     assert.ok(existsSync(join(output, 'core/install.sh')))
     assert.equal(readFileSync(join(output, 'core/payload/skill/workflow/sample/SKILL.md'), 'utf8'), '# 示例技能\n')
@@ -208,6 +216,38 @@ test('自定义输出目录同时接收入口、技能正文和附件', (t) => {
   }
 })
 
+test('真实构建生成可扫描的占位文档', (t) => {
+  /**
+   * 使用独占项目的默认输出验证文档资产。
+   */
+  const fixture = skillFixture(t)
+  /**
+   * 通过主线 Vite 配置运行正常构建。
+   */
+  const result = buildSkills(fixture.root)
+  assert.ifError(result.error)
+  assert.equal(result.status, 0, result.stderr)
+
+  /**
+   * 文档根入口和两组样例的集合页、技能页须随构建交付。
+   */
+  const documents = [
+    'index.md',
+    'frontend/index.md',
+    'frontend/vue-reactivity.md',
+    'workflow/index.md',
+    'workflow/speckit-specify.md',
+  ]
+  for (const documentPath of documents) {
+    /**
+     * 核对 Nuxt Content 可读取的 Markdown 标题和占位正文。
+     */
+    const document = readFileSync(join(fixture.output, 'docs', documentPath), 'utf8')
+    assert.match(document, /^---\ntitle: .+\n---\n/u, documentPath)
+    assert.match(document, /文档待补充/u, documentPath)
+  }
+})
+
 test('真实构建交付压缩的 curl 入口及可选隐匿脚本', (t) => {
   /**
    * 启用技能为隐匿脚本提供实际候选，并验证引擎的默认发现路径。
@@ -226,7 +266,7 @@ test('真实构建交付压缩的 curl 入口及可选隐匿脚本', (t) => {
   /**
    * 从实际安装源独立计算期望产物。
    */
-  const curlSource = readFileSync(new URL('../../build/plugins/vite-plugin-curl/install.source.sh', import.meta.url), 'utf8')
+  const curlSource = readFileSync(new URL('../../build/core/vite-plugin-curl/install.source.sh', import.meta.url), 'utf8')
   assert.deepEqual(curlScript.match(/^#.*$/gmu), ['#!/usr/bin/env bash'])
   assert.doesNotMatch(curlScript.trimEnd(), /^[ \t]|^\n|\\$/mu)
   assert.equal(curlScript, minifyShellScript(curlSource))
@@ -237,7 +277,7 @@ test('真实构建交付压缩的 curl 入口及可选隐匿脚本', (t) => {
   /**
    * 源脚本可以独立压缩，构建产物仅将其中的空候选列表替换为真实数据。
    */
-  const hiddenSource = readFileSync(new URL('../../build/plugins/vite-plugin-engine/sub-plugins/vite-plugin-hidden-install/hidden-install.source.sh', import.meta.url), 'utf8')
+  const hiddenSource = readFileSync(new URL('../../build/core/vite-plugin-engine/sub-plugins/vite-plugin-hidden-install/hidden-install.source.sh', import.meta.url), 'utf8')
   /**
    * 产物的固定部分以源脚本单独压缩的结果为准。
    */

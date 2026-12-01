@@ -4,7 +4,7 @@
 
 ## 安装
 
-在 Linux 的 Codex 项目根目录运行同版 `curl/install.sh`。当前入口使用 Bash、curl、Node、npm、tar 和 uv，并在本次临时目录准备 jq。公开安装需先为脚本配置实际 HTTPS 发布地址，并提供包含版本、归档地址及 MD5 的版本表。源码当前使用示例下载地址。
+在 Linux 的 Codex 项目根目录运行同版 `curl/install.sh`。当前入口使用 Bash、curl、Node、npm、tar 和 uv，并在本次临时目录准备 jq。公开安装需先为脚本配置实际 HTTPS 发布地址，并提供包含版本、归档地址及 `sha256`（64 位小写十六进制） 的版本表。源码当前使用示例下载地址。
 
 ```bash
 bash /path/to/curl/install.sh 0.1.0 --no-mount
@@ -14,7 +14,9 @@ bash /path/to/curl/install.sh 0.1.0 --no-mount
 
 ## 构建与验证
 
-Vite 按 `collection.config.ts` 的启用设置生成 `dist/core/`。展开后的引擎和技能位于 `core/payload/`，安装入口、`VERSION` 和归档 `payload.gz` 位于 `core/`。归档以 `core/payload/` 为根，只包含其中的文件。发布流水线使用 `build --mode release`，会将本次的安装映射、说明和许可整理到 `dist/docs/`。定版复用构建生成的归档，并核对入口字节和版本记录。
+Vite 按 `collection.config.ts` 的启用设置生成 `dist/core/`。展开后的引擎和技能位于 `core/payload/`，安装入口、`VERSION.JSON` 和归档 `payload.gz` 位于 `core/`。归档以 `core/payload/` 为根，只包含其中的文件。发布流水线使用 `build --mode release`，会将本次的安装映射、说明和许可整理到 `dist/docs/`。定版复用构建生成的归档，并核对入口字节和版本记录。
+
+文档构建插件在 `dist/docs/` 生成文档根页，以及 `frontend`、`workflow` 的样例集合页和技能页。安装构建后的技能包，使用 `import.meta.resolve('@foundry/skills/docs')` 定位文档根页，使用 `import.meta.resolve('@foundry/skills/core')` 定位核心安装脚本。
 
 ```bash
 pnpm --filter @foundry/skills run lint

@@ -67,7 +67,7 @@ import { pathToFileURL } from 'node:url'
 
 ### 插件职责与生命周期
 
-配置层负责组装具名插件。现行插件工厂示例用 `Plugin` 返回类型声明接口，通过 `name` 和 `apply` 声明生效场景。将需要参与产物生成的逻辑放在 `generateBundle`，磁盘复制放在 `writeBundle`。历史技能插件在 `generateBundle` 清理虚拟入口的占位产物，再于 `writeBundle` 处理技能复制。插件组织形式按用户已确认的约定和现有加载协议选择。 [现行技能插件](../../../packages/skills/build/plugins/vite-plugin-skill/index.ts) · [用户确认的写法](#用户已确认的写法)
+配置层负责组装具名插件。现行插件工厂示例用 `Plugin` 返回类型声明接口，通过 `name` 和 `apply` 声明生效场景。将需要参与产物生成的逻辑放在 `generateBundle`，磁盘复制放在 `writeBundle`。历史技能插件在 `generateBundle` 清理虚拟入口的占位产物，再于 `writeBundle` 处理技能复制。插件组织形式按用户已确认的约定和现有加载协议选择。 [现行技能插件](../../../packages/skills/build/core/vite-plugin-skill/index.ts) · [用户确认的写法](#用户已确认的写法)
 
 下面是现行入口插件的单一职责示例。读取安装模板、压缩并交付一个已知路径的资产。
 
@@ -164,8 +164,8 @@ export function defineCollectionHandle<const T extends CollectionOption>(options
 
 ### 用户已确认的写法
 
-- 构建插件职责独立，在各自模块扫描所需来源，由 Vite 入口组装，避免用一个大函数容纳全部插件或自建共享上下文。用户已取消强制组合式函数或工厂封装，也取消声明必须置于工厂内部的要求。主线引擎当前会调用动态子插件的默认导出工厂。这是该入口的加载协议，普通模块的组织可按职责选择。 [原始决定](../001-skills-distribution/requirements/raw/2026-11-11-independent-plugins.md#后续移除写法约束) · [职责与范围](../001-skills-distribution/requirements/discussions/2026-11-11-independent-plugins.md#取消组合式函数写法) · [现行子插件加载](../../../packages/skills/build/plugins/vite-plugin-engine/index.ts)
-- 安装入口以源脚本交给构建处理。用户在原始讨论中选定先做一个 `install.sh`，抽象留到逻辑确定时，并要求安装按环境检查、下载、完整度校验推进。消费端使用临时目录，新增依赖按安装入口需求准备，避免全局安装。现行 curl 插件读取源模板并压缩为构建资产。 [安装写法原始输入](../001-skills-distribution/requirements/raw/2026-11-14-install-shell-flow.md) · [curl 插件](../../../packages/skills/build/plugins/vite-plugin-curl/index.ts)
+- 构建插件职责独立，在各自模块扫描所需来源，由 Vite 入口组装，避免用一个大函数容纳全部插件或自建共享上下文。用户已取消强制组合式函数或工厂封装，也取消声明必须置于工厂内部的要求。主线引擎当前会调用动态子插件的默认导出工厂。这是该入口的加载协议，普通模块的组织可按职责选择。 [原始决定](../001-skills-distribution/requirements/raw/2026-11-11-independent-plugins.md#后续移除写法约束) · [职责与范围](../001-skills-distribution/requirements/discussions/2026-11-11-independent-plugins.md#取消组合式函数写法) · [现行子插件加载](../../../packages/skills/build/core/vite-plugin-engine/index.ts)
+- 安装入口以源脚本交给构建处理。用户在原始讨论中选定先做一个 `install.sh`，抽象留到逻辑确定时，并要求安装按环境检查、下载、完整度校验推进。消费端使用临时目录，新增依赖按安装入口需求准备，避免全局安装。现行 curl 插件读取源模板并压缩为构建资产。 [安装写法原始输入](../001-skills-distribution/requirements/raw/2026-11-14-install-shell-flow.md) · [curl 插件](../../../packages/skills/build/core/vite-plugin-curl/index.ts)
 
 迁移记录确认主线保留了用户手写中间态。个人写法以能回查的历史样本和以上直接决定为依据。现行代码含不同阶段和来源的实现，下面记录可用于同包改动的惯例及例外。 [迁移执行记录](../001-skills-distribution/implementation/repository-migration-execution.md) · [手写样本](#手写风格样本)
 
@@ -176,7 +176,7 @@ export function defineCollectionHandle<const T extends CollectionOption>(options
 - 主线和共享预设常用两空格、单引号、语句末省略分号、多行对象和数组尾逗号。类型依赖独立使用 `import type`，Node 内置模块使用 `node:`，短分支用卫语句。共享 ESLint 采用 Antfu 预设，实际校验按 workspace 配置。CSS 声明仍使用分号，TS 个别表达式有用于自动分号插入防护的前置分号。 [共享 ESLint](../../../packages/preset-config/src/eslint-config/index.ts) · [资产复制插件](../../../packages/preset-config/build/plugin/copyJsonAssets.plugin.ts) · [前置分号实例](../../../packages/preset-config/src/utils/defu-replace-array.ts) · [站点 CSS](../../../apps/docs/app/assets/css/main.css)
 - 共享类型配置为严格 ESNext 和 Bundler 解析，启用 `noUncheckedIndexedAccess` 与 `verbatimModuleSyntax`。主线启用 `erasableSyntaxOnly`，遵循 `#build`、`#utils` 等包内 `imports` 和现有 `.ts` 相对导入惯例。紧急版单独采用 ES2023、NodeNext 和 `exactOptionalPropertyTypes`，使用 `.js` 相对导入，构建入口也有类插件。跨包从各包声明的 `exports` 和 workspace 依赖进入。 [共享 TSConfig](../../../packages/preset-config/src/tsconfig-json/tsconfig.json) · [预设公开入口](../../../packages/preset-config/package.json) · [主线 TSConfig](../../../packages/skills/tsconfig.json) · [主线包内导入](../../../packages/skills/package.json) · [紧急版 TSConfig](../../../packages/skills-distribution-urgent/tsconfig.json) · [紧急版类插件](../../../packages/skills-distribution-urgent/build/plugins/content.ts)
 - 配置入口以 `const` 泛型保留调用方的字面量类型。目录扫描先验证文件和配置，再挑选与排序；紧急版外部数据边界可见 `unknown`、类型收窄和显式返回类型。按模块现有职责采用这些写法。新增和语义变化的声明遵守中文多行 JSDoc，旧代码中已有单行注释和未注释声明。 [主线配置工厂](../../../packages/skills/utils/define-collection-handle.ts) · [目录扫描器](../../../packages/skills/build/utils/scan-skills.ts) · [紧急版边界验证](../../../packages/skills-distribution-urgent/build/distribution/validate.ts) · [JSDoc 规范](../../../packages/skills/src/coding/document-changed-symbols/SKILL.md)
-- **命名与职责**。函数和值用 `camelCase`，类型、接口和类用 `PascalCase`。用 `directory`、`packageName`、`source`、`target` 表示各阶段数据的含义。主线插件目录用 `vite-plugin-*`，入口一般为 `index.ts`，配套 Bash 用 `*.source.sh`。文档站 Vue 组件用 PascalCase 文件名，动态路由文件按 Nuxt 的目录约定。 [技能扫描器](../../../packages/skills/build/utils/scan-skills.ts) · [引擎插件](../../../packages/skills/build/plugins/vite-plugin-engine/index.ts) · [文档站导航组件](../../../apps/docs/app/components/DocsSidebar.vue)
+- **命名与职责**。函数和值用 `camelCase`，类型、接口和类用 `PascalCase`。用 `directory`、`packageName`、`source`、`target` 表示各阶段数据的含义。主线插件目录用 `vite-plugin-*`，入口一般为 `index.ts`，配套 Bash 用 `*.source.sh`。文档站 Vue 组件用 PascalCase 文件名，动态路由文件按 Nuxt 的目录约定。 [技能扫描器](../../../packages/skills/build/utils/scan-skills.ts) · [引擎插件](../../../packages/skills/build/core/vite-plugin-engine/index.ts) · [文档站导航组件](../../../apps/docs/app/components/DocsSidebar.vue)
 - **默认值、可选值和解析结果**。配置默认值可集中在定义入口，布尔开关按实际含义判断。集合的 `publish === true` 表示明确参加发布，缺配置则按入口回调提示。外部字段先从 `unknown` 收窄再用，错误可带字段或路径。共享包清单里的 `catalog:*` 管工作区共享版本，Turbo 的 `^build` 声明上游产物依赖。 [配置工厂](../../../packages/skills/utils/define-collection-handle.ts) · [集合扫描](../../../packages/skills/build/utils/scan-skills.ts) · [字段校验](../../../packages/skills-distribution-urgent/build/distribution/validate.ts) · [依赖目录](../../../pnpm-workspace.yaml) · [任务编排](../../../turbo.json)
 
 紧急版会先把解析值收窄为可读字段的对象，再处理具体字段。摘自 `validate.ts` 的 `record`。 [源码](../../../packages/skills-distribution-urgent/build/distribution/validate.ts#L19)
@@ -196,11 +196,11 @@ function record(value: unknown, field: string): Record<string, unknown> {
 
 ### 主线构建插件与脚本模板
 
-- **职责放到实际钩子**。技能复制插件在 `buildStart` 按配置选取技能、提示缺配置并检查安装名冲突，在 `generateBundle` 处理虚拟入口和发布资产，在 `writeBundle` 复制到磁盘。`selectedSkills` 在同次构建的校验阶段确定，后续钩子消费它。`Promise.all` 等待互不依赖的文件复制。 [技能插件](../../../packages/skills/build/plugins/vite-plugin-skill/index.ts)
-- **保持路径含义和输出顺序**。本地磁盘路径用 `node:path` 的 `join`，模块文件用 `import.meta.url` 或文件 URL 定位。在交付索引里使用 POSIX 相对路径和明确排序。检查重名时可以保留归一化键与来源路径，报错同时显示冲突来源，输出保持原始目录名。 [路径与查重](../../../packages/skills/build/plugins/vite-plugin-skill/index.ts#L147) · [稳定映射](../../../packages/skills/build/plugins/vite-plugin-skill/index.ts#L115) · [脚本模板路径](../../../packages/skills/build/plugins/vite-plugin-engine/install-script.ts)
-- **模板只注入构建数据**。引擎逻辑放在可直接阅读的 Bash 源文件。TS 读取模板时检查插入位置只出现一次，再对每条路径做 Bash 字面量转义，结果由插件交付。模板与生成逻辑分别维护，入口资产名从 `emitFile` 回查。 [模板注入函数](../../../packages/skills/build/plugins/vite-plugin-engine/install-script.ts) · [引擎插件](../../../packages/skills/build/plugins/vite-plugin-engine/index.ts)
+- **职责放到实际钩子**。技能复制插件在 `buildStart` 按配置选取技能、提示缺配置并检查安装名冲突，在 `generateBundle` 处理虚拟入口和发布资产，在 `writeBundle` 复制到磁盘。`selectedSkills` 在同次构建的校验阶段确定，后续钩子消费它。`Promise.all` 等待互不依赖的文件复制。 [技能插件](../../../packages/skills/build/core/vite-plugin-skill/index.ts)
+- **保持路径含义和输出顺序**。本地磁盘路径用 `node:path` 的 `join`，模块文件用 `import.meta.url` 或文件 URL 定位。在交付索引里使用 POSIX 相对路径和明确排序。检查重名时可以保留归一化键与来源路径，报错同时显示冲突来源，输出保持原始目录名。 [路径与查重](../../../packages/skills/build/core/vite-plugin-skill/index.ts#L147) · [稳定映射](../../../packages/skills/build/core/vite-plugin-skill/index.ts#L115) · [脚本模板路径](../../../packages/skills/build/core/vite-plugin-engine/install-script.ts)
+- **模板只注入构建数据**。引擎逻辑放在可直接阅读的 Bash 源文件。TS 读取模板时检查插入位置只出现一次，再对每条路径做 Bash 字面量转义，结果由插件交付。模板与生成逻辑分别维护，入口资产名从 `emitFile` 回查。 [模板注入函数](../../../packages/skills/build/core/vite-plugin-engine/install-script.ts) · [引擎插件](../../../packages/skills/build/core/vite-plugin-engine/index.ts)
 
-已校验的来源和目标交给写出钩子。摘自 `vite-plugin-skill/index.ts` 的 `writeBundle`。 [源码](../../../packages/skills/build/plugins/vite-plugin-skill/index.ts#L223)
+已校验的来源和目标交给写出钩子。摘自 `vite-plugin-skill/index.ts` 的 `writeBundle`。 [源码](../../../packages/skills/build/core/vite-plugin-skill/index.ts#L223)
 
 ```text
 /**
@@ -252,12 +252,12 @@ return data
 
 ### Bash、PowerShell 和文件副作用
 
-- **脚本结构和输出**。主线 3 份 Bash 安装模板用 `#!/usr/bin/env bash` 和 `set -euo pipefail`，常见两空格缩进、`snake_case` 和 `printf ... >&2`。引擎完成子脚本和执行计划预检后再按序运行。隐藏安装的结果区分已处理、跳过和失败。 [curl 模板](../../../packages/skills/build/plugins/vite-plugin-curl/install.source.sh) · [引擎模板](../../../packages/skills/build/plugins/vite-plugin-engine/install.source.sh) · [隐藏安装模板](../../../packages/skills/build/plugins/vite-plugin-engine/sub-plugins/vite-plugin-hidden-install/hidden-install.source.sh)
+- **脚本结构和输出**。主线 3 份 Bash 安装模板用 `#!/usr/bin/env bash` 和 `set -euo pipefail`，常见两空格缩进、`snake_case` 和 `printf ... >&2`。引擎完成子脚本和执行计划预检后再按序运行。隐藏安装的结果区分已处理、跳过和失败。 [curl 模板](../../../packages/skills/build/core/vite-plugin-curl/install.source.sh) · [引擎模板](../../../packages/skills/build/core/vite-plugin-engine/install.source.sh) · [隐藏安装模板](../../../packages/skills/build/core/vite-plugin-engine/sub-plugins/vite-plugin-hidden-install/hidden-install.source.sh)
 - 开发挂载脚本为失败阶段和退出码留记录，从临时位置准备内容后提交；开发链接脚本仍可见大写路径变量和 `echo`。紧急版及主线 `script/old` 中的 4 对 PowerShell 脚本逐字节相同，可回查 `-LiteralPath`、动词名词函数和 `try/finally`。紧急版的正式验证范围为 Linux、Codex、项目级。Spec Kit 的 Bash 入口有上游派生来源。 [开发挂载](../../../scripts/dev/mount-speckit.sh) · [开发链接](../../../scripts/dev/actions/link-skills/link-skills.sh) · [PowerShell 样本](../../../packages/skills-distribution-urgent/script/mount-entry/mount-entry.ps1) · [紧急版验证范围](../../../packages/skills-distribution-urgent/README.md) · [夹具来源](../../../licenses/README.md)
-- **参数、路径和进程退出**。用 `case` 区分开关与位置参数，用 Bash 数组保存及转发每个参数，用双引号保留路径边界。对可能带空格或换行的文件路径，现行安装器用 `find -print0` 和 `read -r -d ''`。脚本在调用点捕获退出码，分别报告安装、后置步骤和已完成项。 [curl 参数与复制](../../../packages/skills/build/plugins/vite-plugin-curl/install.source.sh) · [引擎子进程](../../../packages/skills/build/plugins/vite-plugin-engine/install.source.sh)
-- **临时资源和目标目录**。依赖检查先于临时目录与安装动作。创建单次运行专用目录后立即注册 `EXIT` 清理，并将依赖安装结果和缓存放在目录内。写入目标前检查现存项，多个操作依赖同一份状态时参照隐藏安装脚本的锁和结果文件。 [下载与清理](../../../packages/skills/build/plugins/vite-plugin-curl/install.source.sh#L18) · [目录锁](../../../packages/skills/build/plugins/vite-plugin-engine/sub-plugins/vite-plugin-hidden-install/hidden-install.source.sh)
+- **参数、路径和进程退出**。用 `case` 区分开关与位置参数，用 Bash 数组保存及转发每个参数，用双引号保留路径边界。对可能带空格或换行的文件路径，现行安装器用 `find -print0` 和 `read -r -d ''`。脚本在调用点捕获退出码，分别报告安装、后置步骤和已完成项。 [curl 参数与复制](../../../packages/skills/build/core/vite-plugin-curl/install.source.sh) · [引擎子进程](../../../packages/skills/build/core/vite-plugin-engine/install.source.sh)
+- **临时资源和目标目录**。依赖检查先于临时目录与安装动作。创建单次运行专用目录后立即注册 `EXIT` 清理，并将依赖安装结果和缓存放在目录内。写入目标前检查现存项，多个操作依赖同一份状态时参照隐藏安装脚本的锁和结果文件。 [下载与清理](../../../packages/skills/build/core/vite-plugin-curl/install.source.sh#L18) · [目录锁](../../../packages/skills/build/core/vite-plugin-engine/sub-plugins/vite-plugin-hidden-install/hidden-install.source.sh)
 
-依赖缺失时在创建临时目录前退出。摘自主线 curl 模板的依赖检查。 [源码](../../../packages/skills/build/plugins/vite-plugin-curl/install.source.sh#L18)
+依赖缺失时在创建临时目录前退出。摘自主线 curl 模板的依赖检查。 [源码](../../../packages/skills/build/core/vite-plugin-curl/install.source.sh#L18)
 
 ```bash
 for tool in curl node npm tar uv; do
@@ -270,15 +270,15 @@ done
 
 ### 工作流和容器构建
 
-- `.github/workflows` 中有 3 个实际工作流文件和 1 个生产示例。release 调用通用工作流，部署按目标管理并发，使用最小所需权限、触发提交的 SHA 和不持久化凭据的检出方式。构建、排序打包、摘要和上传各用独立具名步骤，普通配置从 `vars` 读取，凭据用 `secrets` 引用。目前测试入口的 `passed` 仍是占位输出。 [release 调用](../../../.github/workflows/skills-deploy-release.yml) · [通用工作流](../../../.github/workflows/skills-deploy-common.yml) · [测试占位](../../../.github/workflows/skills-test.yml) · [生产示例](../../../.github/workflows/skills-deploy-prod.yml.example)
-- T001 基线中的 Dockerfile 使用指定镜像标签的 mise 构建阶段和 `scratch` 产物阶段，容器归档的目录为 `engine` 与 `skill`。通用工作流另行归档整个 `dist`。查看构建或归档惯例时，应按具体入口核对上下文、命令和产物范围。 [历史容器验收](implementation/T008.md#容器导出与归档) · [通用工作流打包](../../../.github/workflows/skills-deploy-common.yml)
-- **工作流接口与结果传递**。用稳定的英文标识供 YAML 和调用者引用，面向执行日志的步骤 `name` 用简洁中文。`workflow_call` 声明输入、输出和凭据，调用者用 `needs` 读取前置结果。机器读取的输出写到 `$GITHUB_OUTPUT`，供人查看的摘要写到 `$GITHUB_STEP_SUMMARY`。 [测试工作流](../../../.github/workflows/skills-test.yml) · [release 工作流](../../../.github/workflows/skills-deploy-release.yml) · [通用工作流](../../../.github/workflows/skills-deploy-common.yml)
+- `skills-pipeline-release.yml` 编排测试、构建、定版和上传，按发布目标管理并发。检出使用所需的最小权限和触发提交 SHA，关闭凭据持久化。操作各用独立具名步骤，普通配置从 `vars` 读取，凭据用 `secrets` 引用。 [测试环境入口](../../../.github/workflows/skills-pipeline-release.yml) · [上传 job](../../../.github/workflows/skills-job-upload.yml)
+- T001 基线中的 Dockerfile 使用指定镜像标签的 mise 构建阶段和 `scratch` 产物阶段，容器归档的目录为 `engine` 与 `skill`。当时的通用工作流另行归档整个 `dist`，可通过 `git show 8ddf471:.github/workflows/skills-deploy-common.yml` 查阅。 [历史容器验收](implementation/T008.md#容器导出与归档)
+- **工作流接口与结果传递**。用稳定的英文标识供 YAML 和调用者引用，面向执行日志的步骤 `name` 用简洁中文。`workflow_call` 声明输入、输出和凭据，调用者用 `needs` 读取前置结果。机器读取的输出写到 `$GITHUB_OUTPUT`，供人查看的摘要写到 `$GITHUB_STEP_SUMMARY`。 [测试 job](../../../.github/workflows/skills-job-test.yml) · [测试环境入口](../../../.github/workflows/skills-pipeline-release.yml)
 
 ### 测试和夹具
 
 - Node 分发测试常用 `node:test` 和 `node:assert/strict`，以中文描述预期行为。临时目录用 `t.after` 或 `finally` 清理，子进程用参数数组，按用例显式设置 `cwd`、`env` 和超时。对退出码、标准输出和真实产物分别断言。会话工作流中也有直接运行的顶层探针，主线分发入口分别记录通过、失败、未执行和部分执行。 [技能构建测试](../../../packages/skills/tests/distribution/vite-plugin-skill.test.mjs) · [挂载回归](../../../packages/skills/tests/distribution/speckit-mount.test.mjs) · [会话探针](../../../packages/skills/tests/conversation-workflow/recording-host.test.mjs) · [分发测试入口](../../../packages/skills/tests/distribution/test-distribution.mjs)
 - MCP 用 pytest 的 `tmp_path`、合成清单、`raises(match=...)` 和每例独立的 FastMCP 实例。主线 Python 从包脚本启动 `unittest discover`，常用 `TemporaryDirectory`、`addCleanup`、显式子进程参数和产物读回。 [MCP 清单测试](../../../apps/mcp/tests/test_registry.py) · [MCP 服务测试](../../../apps/mcp/tests/test_server.py) · [主线测试入口](../../../packages/skills/package.json) · [主线安装回归](../../../packages/skills/tests/test_register_commands.py)
-- 退役脚本及夹具可作为历史对照。主线有两份旧 Node 工作流测试仍引用已移除的工作流文件，`test_shadow_runtime.py` 明确读取退役运行时。验收以当前入口和实际运行结果为准。 [旧工作流测试](../../../packages/skills/tests/distribution/pipeline-workflow.test.mjs) · [旧归档测试](../../../packages/skills/tests/distribution/runner-archive.test.mjs) · [退役运行时测试](../../../packages/skills/tests/test_shadow_runtime.py) · [原基线结果](implementation/T001.md#实际复跑结果)
+- 旧脚本及夹具保留历史基线。现行 Node 工作流用例核对实际发布入口、检出提交和制品交接，归档用例执行真实 Vite 构建并比对 payload 成员及摘要。`test_shadow_runtime.py` 读取退役运行时作为历史对照。 [工作流测试](../../../packages/skills/tests/distribution/pipeline-workflow.test.mjs) · [归档测试](../../../packages/skills/tests/distribution/runner-archive.test.mjs) · [退役运行时测试](../../../packages/skills/tests/test_shadow_runtime.py) · [原基线结果](implementation/T001.md#实际复跑结果)
 - **从入口验证行为**。挂载测试用真实 Vite 钩子生成内存资产，读取脚本并通过 Bash 执行，只用临时记录器替换外部 `specify`。用例检查真实状态、输出文件和临时目录。失败场景也断言后续调用数及清理结果。 [内存构建与调用边界](../../../packages/skills/tests/distribution/speckit-mount.test.mjs#L41) · [失败与清理用例](../../../packages/skills/tests/distribution/speckit-mount.test.mjs#L126)
 
 挂载测试让同一用例保留退出码证据，并验证失败后只调用一次外部 CLI、临时目录为空。摘自失败回归。 [源码](../../../packages/skills/tests/distribution/speckit-mount.test.mjs#L136)

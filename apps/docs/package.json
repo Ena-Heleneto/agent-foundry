@@ -9,8 +9,11 @@
     "lint": "eslint .",
     "check-types": "nuxt typecheck"
   },
+  "dependencies": {
+  },
   "devDependencies": {
     "@foundry/preset-config": "workspace:*",
+    "@foundry/skills": "workspace:*",
     "@nuxt/content": "catalog:",
     "@nuxt/eslint": "catalog:nuxt",
     "@nuxt/ui": "catalog:nuxt",

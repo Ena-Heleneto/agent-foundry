@@ -4,7 +4,7 @@
 
 构建选择是本轮允许交付的集合和技能名单。副作用由各自插件负责。
 
-**代码位置** [Vite 配置](../../../packages/skills/vite.config.ts) · [扫描](../../../packages/skills/build/utils/scan-skills.ts) · [技能插件](../../../packages/skills/build/plugins/vite-plugin-skill/index.ts) · [引擎插件](../../../packages/skills/build/plugins/vite-plugin-engine/index.ts) · [隐匿插件](../../../packages/skills/build/plugins/vite-plugin-engine/sub-plugins/vite-plugin-hidden-install/index.ts) · [挂载插件](../../../packages/skills/src/workflow/plugin/vite-plugin-speckit-mount/index.ts)
+**代码位置** [Vite 配置](../../../packages/skills/vite.config.ts) · [扫描](../../../packages/skills/build/utils/scan-skills.ts) · [技能插件](../../../packages/skills/build/core/vite-plugin-skill/index.ts) · [引擎插件](../../../packages/skills/build/core/vite-plugin-engine/index.ts) · [隐匿插件](../../../packages/skills/build/core/vite-plugin-engine/sub-plugins/vite-plugin-hidden-install/index.ts) · [挂载插件](../../../packages/skills/src/workflow/plugin/vite-plugin-speckit-mount/index.ts)
 
 ```mermaid
 flowchart TD
@@ -27,30 +27,31 @@ flowchart TD
 
 版本表是安装器选包的依据。最后写表成功才登记新版本。ETag 是读取现有表时取得的对象标识，用它防止别人修改过的版本表被覆盖。
 
-**现有代码位置** [测试入口](../../../.github/workflows/skills-deploy-release.yml) · [现行门禁](../../../.github/workflows/skills-test.yml) · [版本插件](../../../packages/skills/build/plugins/vite-plugin-version/index.ts) · [公共工作流](../../../.github/workflows/skills-deploy-common.yml)
+**现有代码位置** [测试环境入口](../../../.github/workflows/skills-pipeline-release.yml) · [测试 job](../../../.github/workflows/skills-job-test.yml) · [版本插件](../../../packages/skills/build/core/vite-plugin-version/index.ts) · [上传 job](../../../.github/workflows/skills-job-upload.yml)
 
-目标流水线由事件入口依次调用测试、构建、定版和上传四个 job。下图展示后续 step 实施后的完整发布行为。 [发布契约](contracts/build-and-publish.md#入口配置与制品交接)
+测试环境入口依次调用测试、构建、定版和上传四个 job。并发组覆盖同目标从进入流水线到版本表写入。 [发布契约](contracts/build-and-publish.md#入口配置与制品交接)
 
 ```mermaid
 flowchart TD
     tests["同一提交三组门禁通过"]
     queue["等待同目标的发布槽位"]
     build["Vite 构建归档并上传 dist Artifact"]
-    version["定版使用构建归档并生成 version.json"]
-    read["上传作业读取旧表并合并本次版本记录"]
-    archive["条件创建归档并回读核验"]
-    entry["写根入口并核对原字节"]
+    version["定版沿用构建时间戳和 SHA-256，输出版本 JSON"]
+    read["上传下载 dist 并准备根版本表"]
+    archive["条件创建固定归档"]
+    entry["写入根入口"]
     register["按缺失或源 ETag 条件写表"]
-    proof["回读同次对象并记录证据"]
     fail["终止本次部署并记录失败步骤"]
-    queue --> tests --> build --> version
-    version -->|候选制品| read --> archive --> entry --> register --> proof
-    version -. 包内标识无效 .-> fail
-    read -. 读取或验证失败 .-> fail
-    archive -. 上传或校验失败 .-> fail
-    entry -. 写入或校验失败 .-> fail
+    queue --> tests
+    tests -->|相同 SHA 和 skills-release-lock| build
+    build -->|skills-build-dist| version
+    build -->|skills-build-dist| read
+    version -->|versionJson| read --> archive --> entry --> register
+    version -. 构建版本数据无效 .-> fail
+    read -. 读取或合并失败 .-> fail
+    archive -. 上传失败 .-> fail
+    entry -. 写入失败 .-> fail
     register -. 条件冲突或写入失败 .-> fail
-    proof -. 回读证据失败 .-> fail
 ```
 
 后续发布在上一次释放目标槽位后读取表。测试环境的门禁和实际 S3 回读满足生产接入条件。公网安装按单独前置验收。
@@ -59,7 +60,7 @@ flowchart TD
 
 选择一条记录后，版本标识和下载地址固定到该次安装。完整性校验先于项目写入。
 
-**代码位置** [根入口生成](../../../packages/skills/build/plugins/vite-plugin-curl/index.ts) · [安装器源](../../../packages/skills/build/plugins/vite-plugin-curl/install.source.sh) · [同包引擎](../../../packages/skills/build/plugins/vite-plugin-engine/install.source.sh)
+**代码位置** [根入口生成](../../../packages/skills/build/core/vite-plugin-curl/index.ts) · [安装器源](../../../packages/skills/build/core/vite-plugin-curl/install.source.sh) · [同包引擎](../../../packages/skills/build/core/vite-plugin-engine/install.source.sh)
 
 ```mermaid
 flowchart TD

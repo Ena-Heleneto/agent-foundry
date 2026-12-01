@@ -1,12 +1,12 @@
 # 文档站技术图示
 
-本文件只记录跨越客户端加载、运行状态和回退的核心关系；每图一事。图中代码路径是计划位置，实施后须按真实源码更新。当前没有实际模型资产、运行证据或已交付转换结果。
+本文件记录客户端加载、运行状态与回退的关系。T007 已验收首页的 SSR 正文和静态图，图中的实时模型加载和回退逻辑在 T006、T008 实测后更新。 [T007 实际验收](implementation/T007.md#实际验收)
 
 ## 首页 3D 模型加载与独立回退
 
 **用途**：解释单个章节模型从浏览器初始化到成功渲染或回退静态内容的状态关系。此处“客户端”指访客的浏览器，“回退”指模型不可用时仍显示静态替代，并非跳转离开页面。
 
-**计划代码位置**：`apps/docs/app/components/home/model-scene.client.vue` 提供浏览器端模型区域；`apps/docs/app/components/home/section.vue` 持有包名、正文、静态替代与模型区域；`apps/docs/app/pages/index.vue` 组合 Skills 和 MCP 章节。
+`apps/docs/app/pages/home.vue` 组织 Skills 和 MCP 章节，直接提供包名、正文与静态图。`apps/docs/app/components/home/section.vue` 复用图文布局，客户端模型计划接入 `apps/docs/app/components/home/model-scene.client.vue`。
 
 ```mermaid
 flowchart TD

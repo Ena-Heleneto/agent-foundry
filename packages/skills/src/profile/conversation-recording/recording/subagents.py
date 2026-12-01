@@ -170,18 +170,28 @@ def verified_child(scope, child, location_value, *, agent_path=None):
     return transcript
 
 
-def title_from_reply(text):
-    """从明确的 JSON 回包取得适合保存在元数据中的单行标题。"""
+def parse_title_reply(text):
+    """校验结构化命名回包，保留表示主题不明确的空标题。"""
     try:
         result = json.loads(text, object_pairs_hook=lambda fields: dict(fields) if len(fields) == 1 else None)
     except (ValueError, RecursionError):
         return None
-    if not isinstance(result, dict) or set(result) != {"title"} or not isinstance(result["title"], str):
+    if not isinstance(result, dict) or set(result) != {"title"}:
         return None
-    title = result["title"].strip()
-    if title and title.isprintable() and title == redacted(title):
-        return title
+    title = result["title"]
+    if title is None:
+        return result
+    if isinstance(title, str):
+        title = title.strip()
+        if title and title.isprintable() and title == redacted(title):
+            return {"title": title}
     return None
+
+
+def title_from_reply(text):
+    """取得可保存在元数据中的单行标题。"""
+    result = parse_title_reply(text)
+    return result["title"] if result is not None else None
 
 
 def first_child_turn_offset(transcript):

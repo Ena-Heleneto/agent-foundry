@@ -1,10 +1,19 @@
 <script setup lang="ts">
 /**
- * 技能入口与集合页共用技能文档布局。
+ * 正文和浏览器页签共用的页面标题。
  */
-definePageMeta({ layout: 'skill' })
+const title = '技能文档'
+
+useSeoMeta({ title })
 </script>
 
 <template>
-  <docs-placeholder title="技能文档" />
+  <div>
+    <h1 text="3xl sm:4xl slate-950" tracking="tight" leading="tight" font="bold" m="0">
+      {{ title }}
+    </h1>
+    <p mt="4" text="slate-600">
+      内容待补充
+    </p>
+  </div>
 </template>

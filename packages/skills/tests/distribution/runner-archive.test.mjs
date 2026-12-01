@@ -7,42 +7,16 @@ import { dirname, join, relative } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
-import { createHiddenInstallScript } from '../../build/plugins/vite-plugin-engine/sub-plugins/vite-plugin-hidden-install/index.ts'
 import { createSandbox } from './sandbox.mjs'
 
 /**
- * 验收夹具中的输入提交身份，用于核对流水线归档记录。
+ * 实际上传工作流消费同次构建产物的组装步骤。
  */
-const sourceRevision = 'a'.repeat(40)
-
-/**
- * 读取 publish 工作流的原始步骤供阶段顺序和实际归档测试复用。
- */
-const steps = parse(readFileSync(new URL('../../../../.github/workflows/publish.yml', import.meta.url), 'utf8')).jobs.upload.steps
-
-test('生产工作流在构建完成后独立归档并交给上传', () => {
-  /**
-   * 归档使用当前提交和本次唯一输出路径。
-   */
-  const build = steps.findIndex(step => step.run?.includes('pnpm --filter @foundry/skills run build --mode release'))
-  /**
-   * 独立归档步骤使用刚生成的 dist。
-   */
-  const archive = steps.findIndex(step => step.id === 'archive')
-  /**
-   * R2 只接收当次核验的公开产物目录。
-   */
-  const upload = steps.findIndex(step => step.run?.includes('aws s3 cp'))
-  assert.ok(build > 0 && archive > build && upload > archive)
-  assert.equal(steps.some(step => step.uses?.startsWith('docker/')), false)
-  assert.match(steps[build].run, /pnpm install --no-lockfile --ignore-scripts/u)
-  assert.match(steps[build].env.SOURCE_REVISION, /^\$\{\{\s*github\.sha\s*\}\}$/u)
-  assert.equal(steps[build].env.AWS_ACCESS_KEY_ID, undefined)
-  assert.equal(steps[build].env.RELEASE_DIRECTORY, undefined)
-  assert.match(steps[archive].run, /tar --create/u)
-  assert.equal(steps[upload].env.RELEASE_DIRECTORY, `${steps[archive].env.RELEASE_DIRECTORY}/publish`)
-  assert.match(steps[upload].run, /s3 cp "\$RELEASE_DIRECTORY\/"/u)
-})
+const assembleRelease = parse(readFileSync(new URL('../../../../.github/workflows/skills-job-upload.yml', import.meta.url), 'utf8'))
+  .jobs
+  .upload
+  .steps
+  .find(step => step.id === 'assemble-release-files')
 
 /**
  * 在独占临时目录写入源文件或上一次构建的产物。
@@ -71,7 +45,7 @@ function addSkill(packageRoot, category, directory, name, requiresSkills = [], p
    */
   const body = ['---', `name: ${name}`, '---', '# 技能正文', ''].join('\n')
   write(packageRoot, ['src', category, directory, 'SKILL.md'].join('/'), body)
-  write(packageRoot, ['dist/skill', category, directory, 'SKILL.md'].join('/'), body)
+  write(packageRoot, ['dist/core/payload/skill', category, directory, 'SKILL.md'].join('/'), body)
 }
 
 /**
@@ -95,20 +69,13 @@ function fixture(t) {
   addSkill(packageRoot, 'workflow', 'workflow-demo', 'workflow-demo')
   addSkill(packageRoot, 'profile', 'internal-notes', 'internal-notes', [], false)
   addSkill(packageRoot, 'eval', 'local-eval', 'local-eval', [], null)
-  write(packageRoot, 'dist/VERSION', '0.1.0\n')
-  copyFileSync(join(packageRoot, 'README.md'), join(packageRoot, 'dist/README.md'))
-  copyFileSync(join(sandbox.project, 'LICENSE'), join(packageRoot, 'dist/LICENSE'))
-  write(packageRoot, 'dist/curl/skills.tsv', '# foundry-skills 1\n')
-  for (const path of ['dist/curl/install.sh', 'dist/engine/install.sh', 'dist/engine/script/speckit-mount.sh'])
-    write(packageRoot, path, '#!/usr/bin/env bash\nexit 0\n')
-  write(packageRoot, 'dist/engine/script/hidden-install.sh', createHiddenInstallScript(['coding-demo', 'foundation', 'workflow-demo', 'internal-notes'].map(name => ({ name }))))
   /**
    * 带空格的二进制附件检验归档过程完整保留路径及字节。
    */
   const attachment = Buffer.from([0, 1, 0x80, 0xFF])
   write(packageRoot, 'src/coding/coding-demo/references/full guide.bin', attachment)
-  write(packageRoot, 'dist/skill/coding/coding-demo/references/full guide.bin', attachment)
-  return { project: sandbox.project, packageRoot, outputDirectory: join(sandbox.root, 'release'), attachment, env: sandbox.env }
+  write(packageRoot, 'dist/core/payload/skill/coding/coding-demo/references/full guide.bin', attachment)
+  return { root: sandbox.root, packageRoot, attachment, env: sandbox.env }
 }
 
 /**
@@ -128,7 +95,7 @@ function runViteBuild(context) {
   ], {
     cwd: context.packageRoot,
     encoding: 'utf8',
-    env: { ...context.env, RELEASE_DIRECTORY: '', SOURCE_REVISION: '' },
+    env: context.env,
   })
   assert.ifError(result.error)
   return result
@@ -139,95 +106,67 @@ function runViteBuild(context) {
  */
 function runReleaseBuild(context) {
   /**
-   * 与生产工作流一致的 Vite 构建结果。
+   * 与测试发布工作流一致的 Vite 构建结果。
    */
   const result = runViteBuild(context)
   assert.equal(result.status, 0, result.stderr)
   return result.stderr
 }
 
-/**
- * 直接执行工作流中的打包步骤，不执行上传或证据发布。
- */
-function runArchiveStep(context) {
+test('发布构建按 payload 打包并为同次归档记录 SHA-256', (t) => {
   /**
-   * 打包脚本从仓库根读取固定的技能构建目录。
-   */
-  const result = spawnSync('bash', ['-c', steps.find(step => step.id === 'archive').run], {
-    cwd: context.project,
-    encoding: 'utf8',
-    env: { ...context.env, RELEASE_DIRECTORY: context.outputDirectory, SOURCE_REVISION: sourceRevision },
-  })
-  assert.ifError(result.error)
-  return result
-}
-
-test('流水线在 Vite 发布构建之后打包当次 dist 并记录摘要', (t) => {
-  /**
-   * 单独构建发布内容，随后执行实际流水线的打包步骤。
+   * 加入本次启用的技能，并预留需要被清理的旧产物。
    */
   const context = fixture(t)
   addSkill(context.packageRoot, 'extras', 'opt-in-skill', 'opt-in-skill')
-  write(context.packageRoot, 'dist/skill/coding/coding-demo/old.txt', '上一次构建留下的文件')
+  write(context.packageRoot, 'dist/core/payload/skill/coding/coding-demo/old.txt', '上一次构建留下的文件')
   runReleaseBuild(context)
-  assert.equal(existsSync(context.outputDirectory), false)
+
   /**
-   * 打包步骤处理 Vite 已经写出的构建产物。
+   * 外层目录同时交付入口、版本文件和归档。
    */
-  const result = runArchiveStep(context)
-  assert.equal(result.status, 0, result.stderr)
+  const core = join(context.packageRoot, 'dist/core')
   /**
-   * 核对选择发生在构建时，旧文件和未选择的集合已从 dist 清除。
+   * 展开文件和归档成员共用同一次技能选择。
    */
-  const dist = join(context.packageRoot, 'dist')
-  assert.equal(existsSync(join(dist, 'skill/profile')), false)
-  assert.equal(existsSync(join(dist, 'skill/eval')), false)
-  assert.equal(existsSync(join(dist, 'skill/coding/coding-demo/old.txt')), false)
+  const payload = join(core, 'payload')
+  assert.equal(existsSync(join(payload, 'skill/profile')), false)
+  assert.equal(existsSync(join(payload, 'skill/eval')), false)
+  assert.equal(existsSync(join(payload, 'skill/coding/coding-demo/old.txt')), false)
+  assert.ok(readFileSync(join(core, 'install.sh')).length > 0)
+
   /**
-   * 只将公开产物目录交给流水线上传。
+   * 使用实际生成的 gzip tar 核对成员与附件。
    */
-  const publication = join(context.outputDirectory, 'publish')
-  assert.deepEqual(readdirSync(publication).sort(), ['curl', 'skills-0.1.0.tar.gz'])
+  const archive = join(core, 'payload.gz')
   /**
-   * 使用真实 tar 读回归档的内容和字节。
-   */
-  const archive = join(publication, 'skills-0.1.0.tar.gz')
-  /**
-   * 读取包内一个已核验的归档成员。
+   * 读取真实归档的一个成员。
+   * @param {string} path 包内相对路径。
+   * @returns {Buffer} 成员原字节。
    */
   const member = path => execFileSync('tar', ['-xOzf', archive, '--', path])
-  assert.equal(member('VERSION').toString(), '0.1.0\n')
   assert.deepEqual(member('skill/coding/coding-demo/references/full guide.bin'), context.attachment)
-  assert.deepEqual(member('curl/install.sh'), readFileSync(join(publication, 'curl/install.sh')))
-  assert.equal(member('curl/skills.tsv').toString(), [
-    '# foundry-skills 1',
-    'foundation\tfrontend\tskill/frontend/foundation\tfoundation\t-',
-    'opt-in-skill\textras\tskill/extras/opt-in-skill\topt-in-skill\t-',
-    'primary\tcoding\tskill/coding/coding-demo\tcoding-demo\tfoundation',
-    'workflow-demo\tworkflow\tskill/workflow/workflow-demo\tworkflow-demo\t-',
-    '',
-  ].join('\n'))
+  assert.deepEqual(member('engine/install.sh'), readFileSync(join(payload, 'engine/install.sh')))
   assert.match(member('engine/script/hidden-install.sh').toString(), /coding-demo/u)
   assert.match(member('engine/script/hidden-install.sh').toString(), /opt-in-skill/u)
   assert.doesNotMatch(member('engine/script/hidden-install.sh').toString(), /internal-notes|local-eval/u)
+
   /**
-   * 归档成员与本次 dist 内的全部文件一致。
+   * 归档成员应与展开目录中本次生成的普通文件完全对应。
    */
-  const files = readdirSync(dist, { recursive: true, withFileTypes: true })
+  const files = readdirSync(payload, { recursive: true, withFileTypes: true })
     .filter(entry => entry.isFile())
-    .map(entry => relative(dist, join(entry.parentPath, entry.name)))
+    .map(entry => relative(payload, join(entry.parentPath, entry.name)))
     .sort()
   assert.deepEqual(execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).trimEnd().split('\n').sort(), files)
+
   /**
-   * 归档记录使用实际可读文件的长度和摘要。
+   * 外层构建版本文件必须记录同次归档的摘要与时间戳。
    */
-  const verification = JSON.parse(readFileSync(join(context.outputDirectory, 'evidence/build-verification.json'), 'utf8'))
-  assert.equal(verification.sourceRevision, sourceRevision)
-  assert.deepEqual(verification.archive, {
-    path: 'skills-0.1.0.tar.gz',
-    bytes: readFileSync(archive).length,
-    sha256: createHash('sha256').update(readFileSync(archive)).digest('hex'),
-  })
+  const version = JSON.parse(readFileSync(join(core, 'VERSION.JSON'), 'utf8'))
+  assert.equal(version.packageVersion, '0.1.0')
+  assert.match(version.releaseTimestamp, /^\d{8}T\d{9}Z$/u)
+  assert.equal(version.sha256, createHash('sha256').update(readFileSync(archive)).digest('hex'))
 })
 
 test('发布归档沿用本次扫描结果，跳过缺配置的集合', (t) => {
@@ -237,17 +176,8 @@ test('发布归档沿用本次扫描结果，跳过缺配置的集合', (t) => {
   const context = fixture(t)
   rmSync(join(context.packageRoot, 'src/coding/collection.config.ts'))
   assert.match(runReleaseBuild(context), /缺少集合配置.*coding/u)
-  assert.equal(existsSync(join(context.packageRoot, 'dist/skill/coding')), false)
-  /**
-   * 流水线使用扫描后生成的 dist。
-   */
-  const result = runArchiveStep(context)
-  assert.equal(result.status, 0, result.stderr)
-  /**
-   * 解读公开归档确认被跳过的集合没有入包。
-   */
-  const archive = join(context.outputDirectory, 'publish/skills-0.1.0.tar.gz')
-  assert.doesNotMatch(execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }), /skill\/coding/u)
+  assert.equal(existsSync(join(context.packageRoot, 'dist/core/payload/skill/coding')), false)
+  assert.doesNotMatch(execFileSync('tar', ['-tzf', join(context.packageRoot, 'dist/core/payload.gz')], { encoding: 'utf8' }), /skill\/coding/u)
 })
 
 /**
@@ -259,40 +189,66 @@ test('正式技能缺少正文引用的附件时停止构建', (t) => {
    */
   const context = fixture(t)
   write(context.packageRoot, 'src/coding/coding-demo/SKILL.md', '---\nname: primary\n---\n[附件](references/missing.bin)\n')
-  write(context.packageRoot, 'dist/skill/coding/coding-demo/references/missing.bin', '旧附件')
+  write(context.packageRoot, 'dist/core/payload/skill/coding/coding-demo/references/missing.bin', '旧附件')
   /**
    * 错误应在发布构建中报告。
    */
   const result = runViteBuild(context)
   assert.equal(result.status, 1, result.stderr)
   assert.match(result.stderr, /缺少引用附件/u)
-  assert.equal(existsSync(context.outputDirectory), false)
+  assert.equal(existsSync(join(context.packageRoot, 'dist/core/payload.gz')), false)
 })
 
-test('正式产物缺少安装入口或包含链接时拒绝交接', async (t) => {
-  for (const scenario of ['missing', 'link']) {
-    await t.test(scenario, (subtest) => {
-      /**
-       * 每种异常输入分别使用自己的完整来源和构建产物。
-       */
-      const context = fixture(subtest)
-      /**
-       * 在同一构建产物中模拟损坏的安装入口或链接。
-       */
-      const dist = join(context.packageRoot, 'dist')
-      if (scenario === 'missing')
-        rmSync(join(dist, 'curl/install.sh'))
-      if (scenario === 'link')
-        symlinkSync(join(dist, 'README.md'), join(dist, 'linked.md'))
-      /**
-       * 验证流水线失败后保留构建目录且没有交接目录。
-       */
-      const result = runArchiveStep(context)
-      assert.equal(result.status, 1, result.stderr)
-      assert.match(result.stderr, /缺少 curl\/install.sh|普通文件/u)
-      assert.equal(existsSync(context.outputDirectory), false)
-    })
-  }
+test('技能源附件含链接时停止发布构建', (t) => {
+  /**
+   * 在本次构建的源技能内放入符号链接。
+   */
+  const context = fixture(t)
+  symlinkSync(join(context.packageRoot, 'README.md'), join(context.packageRoot, 'src/coding/coding-demo/references/alias.md'))
+  /**
+   * 确认真实构建拒绝链接输入。
+   */
+  const result = runViteBuild(context)
+  assert.equal(result.status, 1, result.stderr)
+  assert.match(result.stderr, /链接/u)
+  assert.equal(existsSync(join(context.packageRoot, 'dist/core/payload.gz')), false)
+})
+
+test('缺少安装入口时组装步骤失败且没有上传交接路径', (t) => {
+  /**
+   * 使用真实构建产物的临时副本模拟缺少安装入口。
+   */
+  const context = fixture(t)
+  runReleaseBuild(context)
+  /**
+   * 与上传工作流一致的组装工作目录。
+   */
+  const core = join(context.packageRoot, 'dist/core')
+  /**
+   * 输出应在完成所有复制后才出现。
+   */
+  const outputs = join(context.root, 'step-output')
+  rmSync(join(core, 'install.sh'))
+  write(context.root, 'release.json', '[]\n')
+
+  /**
+   * 执行真实组装 Bash，并核对其失败信号。
+   */
+  const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', assembleRelease.run], {
+    cwd: core,
+    encoding: 'utf8',
+    env: {
+      ...context.env,
+      RUNNER_TEMP: context.root,
+      GITHUB_OUTPUT: outputs,
+      ARCHIVE_KEY: 'release/20261201T123456789Z/skills.tar.gz',
+      RELEASE_TABLE_PATH: join(context.root, 'release.json'),
+    },
+  })
+  assert.ifError(result.error)
+  assert.equal(result.status, 1, result.stderr)
+  assert.match(result.stderr, /install\.sh/u)
+  assert.equal(existsSync(outputs), false)
 })
 
 test('技能依赖必须指向参与发布的声明名且无环', (t) => {

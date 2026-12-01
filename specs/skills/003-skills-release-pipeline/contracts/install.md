@@ -13,4 +13,4 @@
 3. 三项检查及必要包结构通过后才进入项目安装。项目已有的同名内容沿用当前冲突保护。保留同包 engine/install.sh 与现行挂载、隐匿选项及退出语义，继续支持已有测试覆盖的包内旧隐匿路径。
 4. 版本选择、URL、下载、摘要或长度校验失败时，返回失败和明确原因，项目写入及后置脚本调用数为 0。部分技能安装和安装后挂载、隐匿失败继续按既有结果独立报告。
 
-仓库中的旧地址为示例，目前可证实的 MD5 消费者是原入口及测试夹具。新时间戳版本强制执行本契约的三项检查。若发现实际旧公网消费者或旧根索引，保留其原数据和使用依据，由对应目标的维护者确定兼容处理，普通发布不替换已存在的旧入口路径。 [旧交付契约](../../001-skills-distribution/contracts/curl-delivery.md) · [现行入口](../../../../packages/skills/build/plugins/vite-plugin-curl/install.source.sh) · [验收指南](../quickstart.md)
+现行模板从版本表读取 `sha256`，在解包前校验下载归档。模板当前使用示例下载根，环境配置及剩余验收见 [T012](../implementation/T012.md)。新时间戳版本安装须执行本契约的三项检查。若发现实际旧公网消费者或旧根索引，保留其原数据和使用依据，由对应目标的维护者确定兼容处理，普通发布不替换已存在的旧入口路径。 [旧交付契约](../../001-skills-distribution/contracts/curl-delivery.md) · [现行入口](../../../../packages/skills/build/core/vite-plugin-curl/install.source.sh) · [验收指南](../quickstart.md)

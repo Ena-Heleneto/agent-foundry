@@ -20,9 +20,6 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       sourceRevision: ${{ steps.checkout.outputs.commit }}
-    env:
-      pnpm_config_lockfile: 'false'
-      pnpm_config_verify_deps_before_run: 'false'
     steps:
       - name: 检出指定提交
         id: checkout
@@ -36,8 +33,13 @@ jobs:
         with:
           cache: 'false'
 
-      - name: 安装工作区依赖
-        run: pnpm install --no-lockfile --ignore-scripts
+      - name: 下载同次测试的依赖锁文件
+        uses: actions/download-artifact@v4
+        with:
+          name: skills-release-lock
+
+      - name: 安装锁定的工作区依赖
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: 构建技能包依赖
         run: pnpm --filter '@foundry/skills^...' run build

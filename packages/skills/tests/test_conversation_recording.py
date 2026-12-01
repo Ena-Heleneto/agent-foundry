@@ -13,6 +13,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+from time import monotonic, sleep
 import unittest
 from urllib.parse import unquote
 from uuid import uuid4
@@ -822,6 +823,48 @@ output.write_text(json.dumps({{"title": "合成标题"}}, ensure_ascii=False))
         self.callback("UserPromptSubmit", prompt="续写")
         self.callback("UserPromptSubmit", handler=1, prompt="续写")
         self.assertNotIn("续写", calls.read_text())
+
+    def test_background_title_uses_saved_reply_when_opening_is_vague(self):
+        """首句不足以命名时，后台任务用同轮落盘的回复确定标题。"""
+        self.install()
+        self.seed_turn()
+        prompt = "@specs/skills/002-conversation-to-skill 接下来应该做什么？"
+        reply = "先验证 T022 的正式安装版提炼和分析流程。"
+        title = "验证 T022 正式安装版的提炼和分析"
+        bin_path = self.root / "bin"
+        bin_path.mkdir()
+        command = bin_path / "codex"
+        calls = self.root / "naming-input"
+        command.write_text(f"""#!{sys.executable}
+import json, pathlib, sys
+request = json.loads(sys.stdin.read().splitlines()[-1])
+with pathlib.Path({str(calls)!r}).open("a") as log:
+    log.write(json.dumps(request) + "\\n")
+output = pathlib.Path(sys.argv[sys.argv.index("--output-last-message") + 1])
+output.write_text(json.dumps({{"title": {title!r} if request.get("assistantReply") == {reply!r} else None}}))
+""")
+        command.chmod(0o755)
+        self.env["PATH"] = f"{bin_path}:{self.env['PATH']}"
+
+        self.callback("UserPromptSubmit", prompt=prompt)
+        with ThreadPoolExecutor(max_workers=1) as workers:
+            naming = workers.submit(self.callback, "UserPromptSubmit", handler=1, prompt=prompt)
+            deadline = monotonic() + 5
+            while not calls.is_file() and monotonic() < deadline:
+                sleep(0.01)
+            self.assertTrue(calls.is_file(), "命名应在回复落盘前启动")
+            self.callback("Stop", last_assistant_message=reply)
+            self.assertIn(reply, self.record.read_text())
+            self.parent_status("completed")
+            self.assertEqual(naming.result(timeout=5), {})
+
+        self.assertEqual([json.loads(line) for line in calls.read_text().splitlines()], [
+            {"userMessage": prompt},
+            {"userMessage": prompt, "assistantReply": reply},
+        ])
+        named = self.record.parent.with_name(title) / self.record.name
+        self.assertFalse(self.record.exists())
+        self.assertIn(reply, named.read_text())
 
     def test_message_layout_preserves_body_and_separates_supplement_and_resumed_turn(self):
         """安装版保存正文里的伪标题与标记，续写不重排也不重复。"""

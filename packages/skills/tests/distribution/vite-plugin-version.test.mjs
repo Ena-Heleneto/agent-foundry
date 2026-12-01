@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import moment from 'moment'
 import { build } from 'vite'
-import vitePluginVersion from '../../build/plugins/vite-plugin-version/index.ts'
+import vitePluginVersion from '../../build/core/vite-plugin-version/index.ts'
 
 /**
  * 从包清单独立读取用于断言的源码版本。
@@ -39,7 +39,7 @@ function createVersionBuild(t) {
 }
 
 /**
- * 读取真实构建中每个输出交付的 core/VERSION。
+ * 读取真实构建中每个输出交付的 core/VERSION.JSON。
  * @param {import('vite').InlineConfig} config 当前构建配置。
  * @returns {Promise<string[]>} 各输出的版本文件原始文本。
  */
@@ -53,13 +53,13 @@ async function buildVersions(config) {
     /**
      * 当前输出中版本插件交付的文件资产。
      */
-    const asset = bundle.output.find(output => output.type === 'asset' && output.fileName === 'core/VERSION')
+    const asset = bundle.output.find(output => output.type === 'asset' && output.fileName === 'core/VERSION.JSON')
     assert.ok(asset && typeof asset.source === 'string')
     return asset.source
   })
 }
 
-test('固定时钟下 VERSION 字节一致，同进程下一次构建读取当时的时间', async (t) => {
+test('固定时钟下 VERSION.JSON 字节一致，同进程下一次构建读取当时的时间', async (t) => {
   /**
    * 多次构建复用同一配置与插件实例。
    */
@@ -111,7 +111,7 @@ test('普通构建从实际 UTC 时钟生成本次时间戳', async (t) => {
   assert.ok(milliseconds >= started && milliseconds <= Date.now())
 })
 
-test('一次构建只取一次时间，各输出使用相同的 VERSION', async (t) => {
+test('一次构建只取一次时间，各输出使用相同的 VERSION.JSON', async (t) => {
   /**
    * 配置两个独立的 Rolldown 输出。
    */

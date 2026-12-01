@@ -1,10 +1,19 @@
 <script setup lang="ts">
 /**
- * Spec Kit 协作入口使用预留栏目侧栏的独立布局。
+ * 正文和浏览器页签共用的页面标题。
  */
-definePageMeta({ layout: 'work-with-speckit' })
+const title = '与 Spec Kit 协作'
+
+useSeoMeta({ title })
 </script>
 
 <template>
-  <docs-placeholder title="与 Spec Kit 协作" />
+  <div>
+    <h1 text="3xl sm:4xl slate-950" tracking="tight" leading="tight" font="bold" m="0">
+      {{ title }}
+    </h1>
+    <p mt="4" text="slate-600">
+      内容待补充
+    </p>
+  </div>
 </template>

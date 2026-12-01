@@ -11,7 +11,7 @@ import { build } from 'vite'
 /**
  * 引擎源码及全局子插件在隔离包内使用同一目录。
  */
-const engineDirectory = 'build/plugins/vite-plugin-engine'
+const engineDirectory = 'build/core/vite-plugin-engine'
 
 /**
  * 复制引擎及其依赖到隔离包，测试后清理整个夹具。

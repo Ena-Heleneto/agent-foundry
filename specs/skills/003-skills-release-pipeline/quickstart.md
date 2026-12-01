@@ -1,43 +1,52 @@
 # 验收指南：主线技能按环境构建与发布
 
-在功能实现后按以下步骤复验，独立保存门禁、S3 回读和公网安装结果。当前规划继承已核对的基线，尚无新功能部署结果。 [范围与现状](spec.md) · [数据模型](data-model.md)
+按下列步骤复验，独立保存门禁、S3 回读和公网安装结果。当前新入口及三组门禁已在本地验证，实际 GitHub 运行和测试桶回读待验。 [范围与现状](spec.md) · [数据模型](data-model.md)
 
-首轮交付四个 job 文件及各自的基础逻辑，运行验收随各文件的业务 step 实施。四个 job 完成后再设计测试环境流水线，核对同次制品交接、排队和放行结果。 [规格澄清](spec.md#session-2026-11-30)
+测试环境入口按「测试 → 构建 → 定版 → 上传」编排四个 job。验收时核对同次锁文件、构建制品、版本 JSON、排队和放行结果。 [流水线接入](implementation/T017.md)
 
 ## 1. 本地工具和基线
 
-以待验证的明确提交建立干净工作区。安装仓库锁定依赖及 mise 工具链。安装验收需要 Linux、Bash、curl、Node、npm、tar、jq、uv，真实挂载另需已初始化的隔离 Spec Kit 项目与 Specify。T008 用隔离 Vite 构建检查正式挂载产物及内存构建行为，不调用临时手动挂载脚本。技能归档由 Vite 在写盘构建时调用 GNU tar 生成。
+以待验证的明确提交建立干净工作区。准备 mise 工具链，生成本次锁文件并按它安装依赖。安装验收需要 Linux、Bash、curl、Node、npm、tar、jq、uv，真实挂载另需已初始化的隔离 Spec Kit 项目与 Specify。T008 用隔离 Vite 构建检查正式挂载产物及内存构建行为，不调用临时手动挂载脚本。技能归档由 Vite 在写盘构建时调用 GNU tar 生成。
 
 ```bash
 git rev-parse HEAD
-pnpm install --frozen-lockfile
+pnpm install --lockfile-only --no-frozen-lockfile --ignore-scripts
+pnpm install --frozen-lockfile --ignore-scripts
 pnpm --filter @foundry/preset-config run build
 pnpm --filter @foundry/skills run check-types
 pnpm --filter @foundry/skills run lint
 pnpm --filter @foundry/skills run test
 node --test packages/skills/tests/distribution/{vite-plugin-skill,vite-plugin-engine,speckit-mount,hidden-contract}.test.mjs
+node --test packages/skills/tests/distribution/{pipeline-workflow,runner-archive,collection-mode,vite-mode}.test.mjs
 ```
 
-预期满足目标包的类型检查和相关回归。验证实际动态加载的挂载子插件也进入类型检查。此前基线为 Node 64 项和 Python 39 项，Node 运行前需具备 jq。旧工作流测试的缺文件结果按现状记录，复用到新入口的断言有独立判定。
+预期满足目标包的类型检查和相关回归。验证实际动态加载的挂载子插件也进入类型检查。此前基线为 Node 64 项和 Python 39 项，Node 运行前需具备 jq。工作流与归档回归读取现行 YAML，核对真实 Vite 构建、构建制品交接和组装失败信号。
 
 ## 2. 在同一提交运行三组门禁
 
-实现阶段提供技能包 test:release 命令，CI 与本地验收均调用同一个入口。提交核对后执行如下命令。
+CI 与本地验收均调用技能包的 `test:release`。提交核对后执行如下命令。
 
 ```bash
 command -v jq
 command -v uv
+command -v aws
 git rev-parse HEAD
 pnpm --filter @foundry/skills run test:release
 ```
 
-| 用例         | 输入和操作                                                                                                                                      | 预期观察                                                                                                                  |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| 按环境选择   | 运行无参数的 `build` 以及显式 `--mode development`、`--mode release`、`--mode production`，加入集合与技能级开关夹具。                           | 默认与显式 `production` 选择一致；各 mode 按配置过滤集合，`release` 生成测试发布材料。未知 mode 失败。                    |
-| 安装器选包   | 生成两份标记不同的真实归档，用隔离 HTTPS 夹具提供倒序版本与根入口。分别默认选首条、显式选另一条，再分别让 SHA-256、长度和下载地址与版本不一致。 | 请求的下载地址与实际安装文件都对应选中记录。三类失败各返回失败且无项目写入。默认挂载、--no-mount、--hidden 沿原接口复核。 |
-| 持久化与顺序 | 在独立对象存储边界执行实际版本准备及发布逻辑，首发后补发旧提交，并模拟同目标连续请求、读表错误、条件冲突和中途写入失败。                        | 第一轮从确认缺失开始，第二轮置顶并保留首发。归档目录和 VERSION 同值。失败运行零重试、零未完整条目登记。                   |
+| 用例         | 输入和操作                                                                                                                           | 预期观察                                                                                                                |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| 按环境选择   | 运行无参数的 `build` 以及显式 `--mode development`、`--mode release`、`--mode production`，加入集合与技能级开关夹具。                | 默认与显式 `production` 选择一致；各 mode 按配置过滤集合，`release` 生成测试发布材料。未知 mode 失败。                  |
+| 安装器选包   | 生成两份不同的真实归档，用隔离 HTTPS 夹具提供倒序版本与根入口。分别默认选首条、显式选另一条，再为实际入口提供 SHA-256 不匹配的归档。 | 请求的下载地址和安装文件对应选中记录。SHA-256 不符时失败且无项目写入。默认挂载、`--no-mount`、`--hidden` 沿原接口复核。 |
+| 持久化与顺序 | 在独立对象存储边界执行实际版本准备及发布逻辑，首发后补发旧提交，并模拟同目标连续请求、读表错误、条件冲突和中途写入失败。             | 第一轮从确认缺失开始，第二轮置顶并保留首发。归档目录与同次构建版本标识一致。失败运行零重试、零未完整条目登记。          |
 
-本地隔离门禁无需真实桶凭据。作业证据保留三组结果、被测提交、关键产物和失败阶段。失败、工具缺失和必需测试跳过均阻止放行。R2 对象语义沿上传 job 的技术前置验证。四个 job 完成后，在测试环境流水线联调阶段验证实际队列调度。 [发布契约](contracts/build-and-publish.md)
+本地隔离门禁无需真实桶凭据。作业证据保留三组结果、被测提交、关键产物和失败阶段。失败、工具缺失和必需测试跳过均阻止放行。固定归档键和字节长度不符时的安装结果由 T012 独立验收。实际队列调度在 GitHub 联调时验收。 [发布契约](contracts/build-and-publish.md) · [T012](implementation/T012.md)
+
+连续发布用例可单独运行，需 Node、Python 3、jq 和 PATH 中的 AWS CLI v2。
+
+```bash
+python3 -B packages/skills/tests/distribution/test_release_upload.py
+```
 
 <a id="容器构建与产物导出"></a>
 
@@ -58,16 +67,21 @@ pnpm --filter @foundry/skills run test:release
   mkdir "$archive_check_dir/extracted"
   tar -xzf "$archive" -C "$archive_check_dir/extracted"
   diff -qr "$archive_check_dir/core/payload" "$archive_check_dir/extracted"
-  test -s "$archive_check_dir/core/VERSION"
+  archive_sha="$(sha256sum < "$archive")"
+  jq -e --arg sha256 "${archive_sha%% *}" '
+    (.packageVersion | type == "string" and length > 0)
+    and (.releaseTimestamp | type == "string" and test("^[0-9]{8}T[0-9]{9}Z$"))
+    and (.sha256 == $sha256)
+  ' "$archive_check_dir/core/VERSION.JSON" >/dev/null
   test -s "$archive_check_dir/core/install.sh"
 )
 ```
 
-记录构建提交、实际归档成员和入口字节。构建 job 将归档随 `dist/` 交接，定版从同一归档生成版本记录。
+记录构建输入、实际归档成员、`VERSION.JSON` 中的归档摘要和入口字节。构建 job 将归档及版本文件随 `dist/` 交接，定版直接采用版本文件的时间戳和摘要，并用同一归档的字节长度生成 `versionJson` 输出。上传取得同次 `dist/` 和这条记录。
 
 ## 3. 比较同源构建与交接候选
 
-用两个干净输出目录，同一已确认的源码 SHA、依赖、构建模式及下载根。下例仅在隔离验收的 Node 进程中固定测试时钟，版本插件照常读取当次时间并写入 `VERSION`。
+用两个干净输出目录及同一已确认的源码 SHA、依赖和构建模式。下例仅在隔离验收的 Node 进程中固定测试时钟，版本插件读取当次时间并写入 `VERSION.JSON`。
 
 ```bash
 (
@@ -77,19 +91,20 @@ pnpm --filter @foundry/skills run test:release
 Date.now = () => Date.parse('2026-11-25T12:09:05.123Z')
 JS
   export NODE_OPTIONS="--require=\"$comparison_dir/clock.cjs\""
-  export FOUNDRY_SKILLS_DOWNLOAD_BASE_URL=https://downloads.fixture.invalid
   pnpm --filter @foundry/skills run build --mode release --outDir "$comparison_dir/first"
   pnpm --filter @foundry/skills run build --mode release --outDir "$comparison_dir/second"
   diff -qr "$comparison_dir/first" "$comparison_dir/second"
-  jq -e '.releaseTimestamp == "20261125T120905123Z"' "$comparison_dir/first/core/VERSION" >/dev/null
+  jq -e '.releaseTimestamp == "20261125T120905123Z"' "$comparison_dir/first/core/VERSION.JSON" >/dev/null
 )
 ```
 
-预期两份输出的文件相对路径和原字节一致。准备发布时从构建的 `core/VERSION` 核对 `releaseTimestamp` 与候选对象键及版本表条目同值，再核对冻结归档的 SHA-256、字节长度及入口字节。Vite 按稳定路径顺序打包并统一成员时间，定版和上传复用本次生成的归档原字节。
+预期两份输出的文件相对路径和原字节一致。准备发布时核对 `core/VERSION.JSON` 的 `releaseTimestamp` 与候选对象键及版本表条目同值，并比较同次版本文件的 `sha256`、归档实算摘要和定版 `versionJson` 输出的 `sha256`。再核对定版记录的字节长度及入口原字节。Vite 按稳定路径顺序打包并统一成员时间，定版和上传复用本次生成的归档原字节。
 
 ## 4. 从测试桶回读同次对象
 
-获得对 release 测试桶的适用授权后，通过现行测试发布入口运行目标提交。记录触发 SHA、三组门禁、候选 SHA-256、入口制品、发布时间戳及实际对象键。以下命令在已有授权配置的 AWS CLI 环境中只读运行。使用实际 release 桶、R2 S3 endpoint 与发布版本。
+在已有适用授权的情况下，将本轮工作流、门禁脚本、构建改动和旧文件删除随目标提交推送到 `feature/init`，由 `skills-pipeline-release.yml` 触发。定版和上传使用 GitHub `release` 环境的 R2 配置。公网下载根缺省时，候选归档地址使用 `https://<账号 ID>.r2.cloudflarestorage.com/<桶名>/release/<时间戳>/skills.tar.gz`。 [推送入口](../../../.github/workflows/skills-pipeline-release.yml) · [配置约定](contracts/build-and-publish.md#入口配置与制品交接)
+
+在同次 GitHub 运行中记录触发与被测及实际构建 SHA、三组测试结果、实际目标和上传步骤。下载同次 `skills-build-dist`，从 `core/VERSION.JSON` 取得发布时间戳和摘要，用 `core/payload.gz` 与 `core/install.sh` 作为归档和入口的回读对照。上传成功后用已有授权配置的 AWS CLI 独立回读三个对象。以下操作只读取 R2。
 
 ```bash
 (
@@ -121,7 +136,7 @@ JS
 )
 ```
 
-发布窗口内优先使用同次作业保存的回读件。另验收时若已发生后续发布，当前根对象可能属于随后运行，需使用保存的同次证据或另作授权的验收。预期归档实际 SHA-256 和字节数一致，入口原字节一致，首条的 version、url、bytes、sha256 全部对应实际候选和归档键。任一读取或比对失败即结束本次验收并返回失败。第一次明确缺表、第二次含历史及故障结果各按实际过程记录。缺公网域时使用认证 S3 回读证据。
+在该次发布完成后单独回读。若已发生后续发布，当前根对象可能属于随后运行，使用已有的同次验收证据或另作授权验收。预期归档实际 SHA-256 和字节数一致，入口原字节一致，首条的 version、url、bytes、sha256 全部对应实际候选和归档键。任一读取或比对失败即结束本次验收并返回失败。第一次明确缺表、第二次含历史及故障结果各按实际过程记录。缺公网域时使用认证 S3 回读证据。
 
 ## 5. 公网验证与生产接入
 
