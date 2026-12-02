@@ -1,0 +1,55 @@
+name: skills-pipeline-release
+
+on:
+  push:
+    branches:
+      - feature/init
+  workflow_call:
+    secrets:
+      SKILL_DEPLOY_R2_ACCESS_KEY_ID:
+        required: false
+      SKILL_DEPLOY_R2_SECRET_ACCESS_KEY:
+        required: false
+    outputs:
+      passed:
+        description: 本次测试的放行结果
+        value: ${{ jobs.test.outputs.passed }}
+
+permissions: {}
+
+concurrency:
+  group: skills-publish-release
+  queue: max
+
+jobs:
+  test:
+    if: ${{ github.run_attempt == 1 && (github.event_name != 'push' || !github.event.deleted) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/skills-job-test.yml
+    with:
+      sourceRevision: ${{ github.sha }}
+
+  build:
+    needs: test
+    if: ${{ needs.test.outputs.passed == 'true' && needs.test.outputs.sourceRevision == github.sha }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/skills-job-build.yml
+    with:
+      sourceRevision: ${{ needs.test.outputs.sourceRevision }}
+
+  prepare-release:
+    needs: build
+    if: ${{ needs.build.outputs.sourceRevision == github.sha }}
+    uses: ./.github/workflows/skills-job-prepare-release.yml
+
+  upload:
+    needs: prepare-release
+    if: ${{ github.run_attempt == 1 && needs.prepare-release.outputs.versionJson != '' }}
+    uses: ./.github/workflows/skills-job-upload.yml
+    with:
+      versionJson: ${{ needs.prepare-release.outputs.versionJson }}
+    secrets:
+      SKILL_DEPLOY_R2_ACCESS_KEY_ID: ${{ secrets.SKILL_DEPLOY_R2_ACCESS_KEY_ID }}
+      SKILL_DEPLOY_R2_SECRET_ACCESS_KEY: ${{ secrets.SKILL_DEPLOY_R2_SECRET_ACCESS_KEY }}

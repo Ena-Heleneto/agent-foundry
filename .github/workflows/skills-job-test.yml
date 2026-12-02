@@ -1,0 +1,69 @@
+name: skills-job-test
+
+on:
+  workflow_call:
+    inputs:
+      sourceRevision:
+        description: 待测试的提交
+        type: string
+        required: true
+    outputs:
+      passed:
+        description: 三组发布测试的放行结果
+        value: ${{ jobs.test.outputs.passed }}
+      sourceRevision:
+        description: 实际通过测试的提交
+        value: ${{ jobs.test.outputs.sourceRevision }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    outputs:
+      passed: ${{ steps.gate.outputs.passed }}
+      sourceRevision: ${{ steps.gate.outputs.sourceRevision }}
+    steps:
+      - name: 检出指定提交
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sourceRevision }}
+          persist-credentials: false
+
+      - name: 核对待测提交
+        env:
+          SOURCE_REVISION: ${{ inputs.sourceRevision }}
+        run: test "$(git rev-parse HEAD)" = "$SOURCE_REVISION"
+
+      - name: 准备 mise 工具链
+        uses: jdx/mise-action@v5
+        with:
+          cache: 'false'
+
+      - name: 生成依赖锁文件
+        run: pnpm install --lockfile-only --no-frozen-lockfile --ignore-scripts
+
+      - name: 安装锁定的工作区依赖
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: 构建技能包依赖
+        run: pnpm --filter '@foundry/skills^...' run build
+
+      - name: 运行三组发布测试
+        run: pnpm --filter @foundry/skills run test:release
+
+      - name: 上传本次依赖锁文件
+        uses: actions/upload-artifact@v4
+        with:
+          name: skills-release-lock
+          path: pnpm-lock.yaml
+          if-no-files-found: error
+
+      - name: 输出放行结果
+        id: gate
+        shell: bash
+        run: |
+          revision="$(git rev-parse HEAD)"
+          printf 'passed=true\nsourceRevision=%s\n' "$revision" >> "$GITHUB_OUTPUT"
+          printf '三组发布测试通过，提交 `%s`。\n' "$revision" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,56 @@
+name: skills-job-build
+
+on:
+  workflow_call:
+    inputs:
+      sourceRevision:
+        description: 待构建的提交
+        type: string
+        required: true
+    outputs:
+      sourceRevision:
+        description: 实际构建的提交
+        value: ${{ jobs.build.outputs.sourceRevision }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      sourceRevision: ${{ steps.checkout.outputs.commit }}
+    steps:
+      - name: 检出指定提交
+        id: checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sourceRevision }}
+          persist-credentials: false
+
+      - name: 准备 mise 工具链
+        uses: jdx/mise-action@v5
+        with:
+          cache: 'false'
+
+      - name: 下载同次测试的依赖锁文件
+        uses: actions/download-artifact@v4
+        with:
+          name: skills-release-lock
+
+      - name: 安装锁定的工作区依赖
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: 构建技能包依赖
+        run: pnpm --filter '@foundry/skills^...' run build
+
+      - name: 构建技能包
+        run: pnpm --filter @foundry/skills run build --mode release
+
+      - name: 上传 dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: skills-build-dist
+          path: packages/skills/dist/
+          if-no-files-found: error
+          include-hidden-files: true

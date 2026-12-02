@@ -1,0 +1,28 @@
+{
+  "name": "docs",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "nuxt build",
+    "nuxt:prepare": "nuxt prepare",
+    "lint": "eslint .",
+    "check-types": "nuxt typecheck"
+  },
+  "dependencies": {
+  },
+  "devDependencies": {
+    "@foundry/preset-config": "workspace:*",
+    "@foundry/skills": "workspace:*",
+    "@nuxt/content": "catalog:",
+    "@nuxt/eslint": "catalog:nuxt",
+    "@nuxt/ui": "catalog:nuxt",
+    "@unocss/nuxt": "catalog:nuxt",
+    "nuxt": "catalog:nuxt",
+    "tailwindcss": "catalog:frontend",
+    "typescript": "catalog:dev",
+    "unocss": "catalog:dev",
+    "vue": "catalog:frontend",
+    "vue-tsc": "catalog:dev"
+  }
+}
