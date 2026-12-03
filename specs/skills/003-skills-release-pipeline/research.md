@@ -24,11 +24,11 @@
 
 ## 候选身份、版本文件与安装校验
 
-**决定** 版本插件每次构建开始时读取一次当前 UTC 毫秒时间，格式为 YYYYMMDDTHHmmssSSSZ。`core/VERSION.JSON` 是 UTF-8 JSON 对象，保存 `packageVersion`、`releaseTimestamp` 及打包后写入的 `sha256`。定版读取同次构建的 `releaseTimestamp`，固定对象键和索引沿用该值。索引条目用 version、url、bytes、sha256。安装器核对 URL 对应的版本、实际下载长度和 SHA-256，通过后在隔离目录验证归档结构并进入项目写入。 [数据模型](data-model.md) · [安装契约](contracts/install.md) · [时间戳来源确认](requirements/raw/2026-11-27-release-timestamp-source.md)
+**决定** 版本插件每次构建开始时读取一次当前 UTC 毫秒时间，格式为 YYYYMMDDTHHmmssSSSZ。`core/VERSION.JSON` 是 UTF-8 JSON 对象，保存 `packageVersion`、`releaseTimestamp` 及打包后写入的 `sha256`。定版读取同次构建的 `releaseTimestamp`，固定对象键和索引沿用该值。索引条目用 version、url、bytes、sha256。安装器按所选记录的 HTTPS 地址下载归档，核对同一条记录的 SHA-256，再在隔离目录解包和检查归档结构，最后写入项目。 [数据模型](data-model.md) · [安装契约](contracts/install.md) · [时间戳来源确认](requirements/raw/2026-11-27-release-timestamp-source.md)
 
 **理由** 公共部署工作流原先把整份 VERSION 拼进归档名，T009 接通 `packageVersion` 字段读取。README 中的 SemVer 是示例，当前安装源的公网地址是占位。仓库未发现仍消费旧公网入口或 SemVer 索引的证据。现有隐藏脚本旧包布局兼容有测试，需要保留。两次清洁构建使用相同源码、依赖与固定测试时钟，比较解包文件全集及原字节。实际交接校验同一原始归档的字节及 SHA-256。 [T009 实施记录](implementation/T009.md) · [安装源](../../../packages/skills/build/core/vite-plugin-curl/install.source.sh) · [隐匿契约测试](../../../packages/skills/tests/distribution/hidden-contract.test.mjs) · [Node Hash API](https://nodejs.org/api/crypto.html#cryptocreatehashalgorithm-options)
 
-**备选** 继续将源码版本当发布键会使同源码版本的不同构建覆盖。单用 MD5 排除了用户确认的三项检查。分行文本也可解析，但结构化 VERSION 可通过现有 Node 或 jq 明确区分两个字段并做严格解析。凭据或短期签名混入候选元数据会改变其交接范围。
+**备选** 继续将源码版本当发布键会使同源码版本的不同构建覆盖。分行文本也可解析，但结构化 VERSION 可通过现有 Node 或 jq 明确区分两个字段并做严格解析。凭据或短期签名混入候选元数据会改变其交接范围。
 
 **前置验证** 用真实 tar、两份可区分标记与倒序版本标识，覆盖默认、显式及三项独立失败。保留引擎接口和项目冲突保护。先实测归档安全核查的成员判定和隔离解包顺序，失败后需能查证项目与后置脚本均无写入。发现真实旧公网消费者或旧根表时，先确认实际字节和迁移路径，避免用猜测重写历史。 [历史交付契约](../001-skills-distribution/contracts/curl-delivery.md)
 
@@ -54,15 +54,15 @@
 
 ## 下载根与历史索引
 
-**决定** 环境各有独立 HTTPS 下载根。配置真实公网下载根后，索引 URL 指向实际对应环境的固定对象。release 缺公网根时，服务端可用该桶真实 S3 endpoint 和对象键构成内部 HTTPS 定位，明确需要认证且只走 S3 回读验收。生产发布使用已确认的生产公开根。当前范围内发现既有、无法由新入口消费的旧根索引时，在写入口前终止该目标发布并保留对象，由维护者以实际记录确认后续兼容方案。 [R2 公共桶](https://developers.cloudflare.com/r2/buckets/public-buckets/) · [R2 预签名 URL](https://developers.cloudflare.com/r2/api/s3/presigned-urls/) · [R2 缓存一致性](https://developers.cloudflare.com/r2/reference/consistency/#caching)
+**决定** 各环境由对应的 Vite 模式配置独立的 HTTPS 下载根。Vite 将安装入口使用的根写入 `core/download-base.txt`，定版据此生成指向实际环境固定对象的索引 URL。早期测试桶曾使用需认证的 S3 地址登记版本。当前范围内发现既有、无法由新入口消费的旧根索引时，在写入口前终止该目标发布并保留对象，由维护者以实际记录确认后续兼容方案。 [R2 公共桶](https://developers.cloudflare.com/r2/buckets/public-buckets/) · [R2 预签名 URL](https://developers.cloudflare.com/r2/api/s3/presigned-urls/) · [R2 缓存一致性](https://developers.cloudflare.com/r2/reference/consistency/#caching)
 
-**理由** 测试桶地址后续补齐，三组门禁和实际 S3 回读即可满足生产接入证据。S3 endpoint 能定位真实对象但需要签名，既有内部版本在转为公开可用前需核对下载根和历史地址。默认入口和版本表是可变对象，公开验收分别核对缓存、实际入口字节及索引首条。按对象键的认证读不经过公网缓存。
+**理由** 三组门禁和实际 S3 回读提供生产接入所需的测试环境证据。S3 endpoint 能定位真实对象且需要签名，既有内部版本在转为公开可用前需核对下载根和历史地址。默认入口和版本表是可变对象，公开验收分别核对缓存、实际入口字节及索引首条。按对象键的认证读不经过公网缓存。
 
 **备选** 用占位域或供公开使用的过期签名链接会令持久索引失效。提前开公网桶需要外部授权。常规发布保持全部历史记录的值和顺序。若未来公开启用需要迁移同一测试桶的已有私有 URL，应备份索引并核对归档键、字节、摘要和顺序，由维护者单独授权切换，再做公网验证。当前规划将该风险留在公开启用这一步。
 
 ## 测试门禁与基线
 
-**决定** 测试 job 使用触发提交和只读 checkout 权限，调用三组测试。复用隔离的 Vite、引擎、Spec Kit 挂载和真实安装夹具。连续发布用实际准备及发布逻辑与可控的隔离对象存储边界，不在每次 CI 门禁连真实 R2。缺工具、断言失败或必需用例被跳过均不放行。以同次运行中的三个结果和被测 SHA 驱动后续部署。 [验收指南](quickstart.md) · [测试 job](../../../.github/workflows/skills-job-test.yml) · [HTTPS 测试源](../../../packages/skills/tests/distribution/helpers/https-source.mjs)
+**决定** 测试 job 使用触发提交和只读 checkout 权限，调用三组测试。复用隔离的 Vite、引擎、Spec Kit 挂载和真实安装夹具。连续发布用实际准备及发布逻辑与可控的隔离对象存储边界，不在每次 CI 门禁连真实 R2。缺工具、断言失败或必需用例被跳过均不放行。以同次运行中的三个结果和被测 SHA 驱动后续部署。 [验收指南](quickstart.md) · [测试 job](../../../.github/actions/skill/test/action.yml) · [HTTPS 测试源](../../../packages/skills/tests/distribution/helpers/https-source.mjs)
 
 **理由** 本地历史基线为四组 Node 64 项和 Python 39 项通过，Node 运行前隔离补齐 jq。旧 runner-archive 与 pipeline-workflow 因引用已删除工作流失败，实际断言需按当前入口复用。技能包 check-types 在已有预设 dist 的工作区通过，干净安装需先构建预设依赖。历史基线的类型检查遗漏动态挂载插件，纳入后复现捕获组引发的 `TS2345`。T008 已将插件纳入常规类型检查并修复解析输入，缺少 `description` 的回归通过。 [历史基线与当前验收](spec.md#历史基线与当前验收) · [T008 分项验证](implementation/T008.md#分项修复与剩余验收) · [预设导出](../../../packages/preset-config/package.json)
 

@@ -26,6 +26,8 @@
 
 版本插件生成包版本和发布时间戳，打包插件在写盘构建中补入归档摘要。定版直接采用同次构建写入 `core/VERSION.JSON` 的 `releaseTimestamp` 和 `sha256`。固定对象键和版本表条目复用这项发布标识，`bytes` 来自归档的字节长度。版本文件缺失或必需字段无效时交接失败。 [时间戳来源确认](requirements/raw/2026-11-27-release-timestamp-source.md) · [定版读取契约](contracts/build-and-publish.md#入口配置与制品交接)
 
+`core/download-base.txt` 以单行 UTF-8 保存安装入口使用的 HTTPS 下载根，末尾以 LF 结束。定版以这个下载根和固定对象键生成 `url`。下载根制品缺失或无效时定版失败。
+
 ## 版本表与准备快照
 
 定版输出的 `versionJson` 是本次发布的单个 JSON 对象的文本。调用方将它传给上传作业的同名字符串输入，供更新桶根 `release.json`。根表是按已登记顺序排列的 JSON 数组，首条是安装默认项。新条目约定如下。

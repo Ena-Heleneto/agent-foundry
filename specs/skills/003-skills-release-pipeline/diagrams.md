@@ -27,7 +27,7 @@ flowchart TD
 
 版本表是安装器选包的依据。最后写表成功才登记新版本。ETag 是读取现有表时取得的对象标识，用它防止别人修改过的版本表被覆盖。
 
-**现有代码位置** [测试环境入口](../../../.github/workflows/skills-pipeline-release.yml) · [测试 job](../../../.github/workflows/skills-job-test.yml) · [版本插件](../../../packages/skills/build/core/vite-plugin-version/index.ts) · [上传 job](../../../.github/workflows/skills-job-upload.yml)
+**现有代码位置** [测试环境入口](../../../.github/workflows/skills-pipeline-release.yml) · [测试 job](../../../.github/actions/skill/test/action.yml) · [版本插件](../../../packages/skills/build/core/vite-plugin-version/index.ts) · [上传 job](../../../.github/actions/skill/upload/action.yml)
 
 测试环境入口依次调用测试、构建、定版和上传四个 job。并发组覆盖同目标从进入流水线到版本表写入。 [发布契约](contracts/build-and-publish.md#入口配置与制品交接)
 
@@ -35,8 +35,8 @@ flowchart TD
 flowchart TD
     tests["同一提交三组门禁通过"]
     queue["等待同目标的发布槽位"]
-    build["Vite 构建归档并上传 dist Artifact"]
-    version["定版沿用构建时间戳和 SHA-256，输出版本 JSON"]
+    build["Vite 按 release 模式生成归档、入口和下载根"]
+    version["定版从同次 dist 读取下载根、时间戳和 SHA-256，输出版本 JSON"]
     read["上传下载 dist 并准备根版本表"]
     archive["条件创建固定归档"]
     entry["写入根入口"]
@@ -65,23 +65,23 @@ flowchart TD
 ```mermaid
 flowchart TD
     index["从对应环境读版本表"]
-    choose{"有显式版本"}
+    choose{"指定了具体版本"}
     first["固定首条记录"]
     exact["精确匹配唯一记录"]
-    archive["按记录地址下载到临时目录"]
-    verify["校验 SHA-256 与字节长度"]
-    version["核对下载地址与选中版本"]
+    archive["按记录的 HTTPS 地址下载到临时目录"]
+    verify["校验所选记录的 SHA-256"]
+    record["核对所选记录的必需字段"]
     project["写入项目并按参数调用引擎"]
     fail["报告原因，项目内容保持原样"]
     index --> choose
-    choose -->|否| first
+    choose -->|未指定或 latest| first
     choose -->|是| exact
-    first --> version
-    exact --> version
-    version --> archive --> verify --> project
+    first --> record
+    exact --> record
+    record --> archive --> verify --> project
     index -. 无有效表 .-> fail
     exact -. 匹配失败 .-> fail
     archive -. 下载失败 .-> fail
     verify -. 值不匹配 .-> fail
-    version -. 地址与版本不一致 .-> fail
+    record -. 字段无效 .-> fail
 ```

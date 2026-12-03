@@ -270,9 +270,9 @@ done
 
 ### 工作流和容器构建
 
-- `skills-pipeline-release.yml` 编排测试、构建、定版和上传，按发布目标管理并发。检出使用所需的最小权限和触发提交 SHA，关闭凭据持久化。操作各用独立具名步骤，普通配置从 `vars` 读取，凭据用 `secrets` 引用。 [测试环境入口](../../../.github/workflows/skills-pipeline-release.yml) · [上传 job](../../../.github/workflows/skills-job-upload.yml)
+- `skills-pipeline-release.yml` 编排测试、构建、定版和上传，按发布目标管理并发。检出使用所需的最小权限和触发提交 SHA，关闭凭据持久化。操作各用独立具名步骤，普通配置从 `vars` 读取，凭据用 `secrets` 引用。 [测试环境入口](../../../.github/workflows/skills-pipeline-release.yml) · [上传 job](../../../.github/actions/skill/upload/action.yml)
 - T001 基线中的 Dockerfile 使用指定镜像标签的 mise 构建阶段和 `scratch` 产物阶段，容器归档的目录为 `engine` 与 `skill`。当时的通用工作流另行归档整个 `dist`，可通过 `git show 8ddf471:.github/workflows/skills-deploy-common.yml` 查阅。 [历史容器验收](implementation/T008.md#容器导出与归档)
-- **工作流接口与结果传递**。用稳定的英文标识供 YAML 和调用者引用，面向执行日志的步骤 `name` 用简洁中文。`workflow_call` 声明输入、输出和凭据，调用者用 `needs` 读取前置结果。机器读取的输出写到 `$GITHUB_OUTPUT`，供人查看的摘要写到 `$GITHUB_STEP_SUMMARY`。 [测试 job](../../../.github/workflows/skills-job-test.yml) · [测试环境入口](../../../.github/workflows/skills-pipeline-release.yml)
+- **工作流接口与结果传递**。用稳定的英文标识供 YAML 和调用者引用，面向执行日志的步骤 `name` 用简洁中文。`workflow_call` 声明输入、输出和凭据，调用者用 `needs` 读取前置结果。机器读取的输出写到 `$GITHUB_OUTPUT`，供人查看的摘要写到 `$GITHUB_STEP_SUMMARY`。 [测试 job](../../../.github/actions/skill/test/action.yml) · [测试环境入口](../../../.github/workflows/skills-pipeline-release.yml)
 
 ### 测试和夹具
 

@@ -11,6 +11,11 @@ import { fileURLToPath } from 'node:url'
 import { minifyShellScript } from '../../build/utils/minify-shell-script.ts'
 
 /**
+ * 完整 Vite 构建夹具配置的隔离下载根。
+ */
+const fixtureDownloadBase = 'https://downloads.example.invalid/skills'
+
+/**
  * 为真实构建准备独占来源和旧产物，结束后清理整个测试项目。
  * @param {import('node:test').TestContext} t 当前用例。
  * @returns {{ root: string, collection: string, source: string, output: string }} 测试目录。
@@ -64,7 +69,12 @@ function buildSkills(root, args = []) {
     '--config',
     fileURLToPath(new URL('../../vite.config.ts', import.meta.url)),
     ...args,
-  ], { cwd: root, encoding: 'utf8', timeout: 15_000 })
+  ], {
+    cwd: root,
+    env: { ...process.env, VITE_SKILLS_DOWNLOAD_BASE_URL: fixtureDownloadBase },
+    encoding: 'utf8',
+    timeout: 15_000,
+  })
 }
 
 /**
@@ -185,7 +195,7 @@ test('自定义输出目录同时接收入口、技能正文和附件', (t) => {
      */
     const output = resolve(fixture.root, outDir)
     assert.deepEqual(readdirSync(output).sort(), ['core', 'docs'])
-    assert.deepEqual(readdirSync(join(output, 'core')).sort(), ['VERSION.JSON', 'install.sh', 'payload', 'payload.gz'])
+    assert.deepEqual(readdirSync(join(output, 'core')).sort(), ['VERSION.JSON', 'download-base.txt', 'install.sh', 'payload', 'payload.gz'])
     /**
      * 版本文件保留构建标识，并记录同目录归档的摘要。
      */
@@ -264,12 +274,12 @@ test('真实构建交付压缩的 curl 入口及可选隐匿脚本', (t) => {
    */
   const curlScript = readFileSync(join(fixture.output, 'core/install.sh'), 'utf8')
   /**
-   * 从实际安装源独立计算期望产物。
+   * 从模板和显式夹具地址独立计算期望产物。
    */
   const curlSource = readFileSync(new URL('../../build/core/vite-plugin-curl/install.source.sh', import.meta.url), 'utf8')
   assert.deepEqual(curlScript.match(/^#.*$/gmu), ['#!/usr/bin/env bash'])
   assert.doesNotMatch(curlScript.trimEnd(), /^[ \t]|^\n|\\$/mu)
-  assert.equal(curlScript, minifyShellScript(curlSource))
+  assert.equal(curlScript, minifyShellScript(curlSource.replace('__VITE_SKILLS_DOWNLOAD_BASE_URL__', fixtureDownloadBase)))
   /**
    * 用脚本实际输出验证协议、候选及新的包内位置。
    */
@@ -417,12 +427,7 @@ test('重名技能使真实 Vite 构建在清理旧产物前失败', (t) => {
   /**
    * 通过包内真实 Vite 配置运行构建并捕获退出状态及诊断。
    */
-  const result = spawnSync(process.execPath, [
-    fileURLToPath(new URL('bin/vite.js', import.meta.resolve('vite/package.json'))),
-    'build',
-    '--config',
-    fileURLToPath(new URL('../../vite.config.ts', import.meta.url)),
-  ], { cwd: root, encoding: 'utf8', timeout: 15_000 })
+  const result = buildSkills(root)
 
   assert.ifError(result.error)
   assert.ok(result.status > 0, result.stdout)

@@ -8,13 +8,21 @@ definePageMeta({ path: '/', fullWidth: true })
  * 首页浏览器标题直接使用站点名称。
  */
 useHead({ title: 'Agent Foundry', titleTemplate: '%s' })
+
+/**
+ * 在 Skills 首帧成功后显示模型，失败时恢复静态图。
+ */
+const skillsModelReady = ref(false)
 </script>
 
 <template>
   <div>
     <HomeSection id="skills" aria-labelledby="skills-title" bg="[#eae7de]" text="[#211b16]">
       <code font="mono" text="xs sm:sm [#625a50]">@foundry/skills</code>
-      <h1 id="skills-title" mt="2" font="[Georgia,Source_Han_Serif_CN,serif] normal" leading="none" tracking="[-0.065em]" text="[clamp(4.5rem,10.5vw,9rem)]">
+      <h1
+        id="skills-title" mt="2" font="[Georgia,Source_Han_Serif_CN,serif] normal" leading="none"
+        tracking="[-0.065em]" text="[clamp(4.5rem,10.5vw,9rem)]"
+      >
         Skills
       </h1>
       <p mt="2" font="[Georgia,Source_Han_Serif_CN,serif]" text="2xl sm:3xl">
@@ -27,15 +35,22 @@ useHead({ title: 'Agent Foundry', titleTemplate: '%s' })
         阅读技能文档
       </UButton>
       <template #visual>
+        <HomeModelScene
+          v-show="skillsModelReady" :create-scene="useSkillsScene" aria-label="夹着纸页的橙色立体文件夹"
+          @ready="skillsModelReady = true" @failure="skillsModelReady = false"
+        />
         <img
-          src="/images/home/skills-folder.png" alt="夹着纸页的橙色立体文件夹"
-          width="768" height="648" fetchpriority="high" block="~" w="full" h="auto"
+          v-if="!skillsModelReady" src="/images/home/skills-folder.png" alt="夹着纸页的橙色立体文件夹" width="768" height="648"
+          fetchpriority="high" block="~" w="full" h="auto"
         >
       </template>
     </HomeSection>
     <HomeSection id="mcp" aria-labelledby="mcp-title" bg="[#191512]" text="[#f4efe6]">
       <code font="mono" text="xs sm:sm [#cebbac]">foundry-skills-mcp</code>
-      <h2 id="mcp-title" mt="2" font="[Georgia,Source_Han_Serif_CN,serif] normal" leading="none" tracking="[-0.065em]" text="[clamp(4.5rem,10.5vw,9rem)]">
+      <h2
+        id="mcp-title" mt="2" font="[Georgia,Source_Han_Serif_CN,serif] normal" leading="none" tracking="[-0.065em]"
+        text="[clamp(4.5rem,10.5vw,9rem)]"
+      >
         MCP
       </h2>
       <p mt="2" font="[Georgia,Source_Han_Serif_CN,serif]" text="2xl sm:3xl">
@@ -52,8 +67,8 @@ useHead({ title: 'Agent Foundry', titleTemplate: '%s' })
       </UButton>
       <template #visual>
         <img
-          src="/images/home/mcp-network.png" alt="以橙色中心节点连接多个几何体的模型"
-          width="768" height="648" loading="lazy" block="~" w="full" h="auto"
+          src="/images/home/mcp-network.png" alt="以橙色中心节点连接多个几何体的模型" width="768" height="648" loading="lazy"
+          block="~" w="full" h="auto"
         >
       </template>
     </HomeSection>
