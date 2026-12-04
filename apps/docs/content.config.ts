@@ -1,10 +1,17 @@
+import { fileURLToPath } from 'node:url'
 import { defineCollection, defineContentConfig } from '@nuxt/content'
 
-/**
- * 只发布专门编写的使用者文档，不自动收录规格、日志或归档。
- */
 export default defineContentConfig({
   collections: {
     docs: defineCollection({ type: 'page', source: '**/*.md' }),
+    skills: defineCollection({
+      type: 'page',
+      source: {
+        cwd: fileURLToPath(new URL('./node_modules/@foundry/skills/dist/docs/', import.meta.url)),
+        include: '**/*.md',
+        exclude: ['README.md'],
+        prefix: '/skills',
+      },
+    }),
   },
 })

@@ -7,9 +7,15 @@
   "license": "ISC",
   "publishConfig": { "registry": "https://npm.pkg.github.com" },
   "imports": {
+    "#package.json": "./package.json",
+    "#src": "./src",
     "#src/*": "./src/*.ts",
     "#utils/*": "./utils/*.ts",
     "#build/*": "./build/*.ts"
+  },
+  "exports": {
+    "./docs": "./dist/docs/index.md",
+    "./core": "./dist/core/install.sh"
   },
   "files": ["dist"],
   "scripts": {
@@ -17,12 +23,16 @@
     "lint": "eslint .",
     "check-types": "tsc --noEmit",
     "test": "python -B -m unittest discover -s tests -p \"test_*.py\"",
-    "test:distribution": "node tests/distribution/test-distribution.mjs"
+    "test:distribution": "node tests/distribution/test-distribution.mjs",
+    "test:release": "bash tests/distribution/test-release.sh"
   },
   "devDependencies": {
     "@foundry/preset-config": "workspace:*",
     "@types/node": "catalog:types",
     "consola": "catalog:shared",
+    "defu": "catalog:shared",
+    "moment": "catalog:build",
+    "sh-syntax": "catalog:",
     "vite": "catalog:build",
     "yaml": "catalog:shared"
   }

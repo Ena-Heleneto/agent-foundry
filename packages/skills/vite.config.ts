@@ -1,18 +1,20 @@
 import { defineConfig } from 'vite'
-// import skillCollectionsPlugin from './build/plugins/collections.js'
-// import createDirectoriesPlugin from './build/plugins/create-directories.js'
-import vitePluginSkill from '#build/plugins/vite-plugin-skill.plugin'
+import vitePluginCurl from '#build/core/vite-plugin-curl/index'
+import vitePluginEngine from '#build/core/vite-plugin-engine/index'
+import vitePluginPackSha from '#build/core/vite-plugin-pack-sha/index'
+import vitePluginSkill from '#build/core/vite-plugin-skill/index'
+import vitePluginVersion from '#build/core/vite-plugin-version/index'
+import vitePluginDocs from '#build/docs/vite-plugin-docs/index'
 /**
- * 注册独立目录插件及现有技能资产插件，统一输出到dist。
- * 虚拟入口仅驱动构建流程，不作为文件交付。
+ * 将核心安装产物和占位文档分别写入 dist/core 和 dist/docs。
+ * 构建由技能虚拟入口驱动，各插件从 Vite 环境读取当次模式。
  */
 export default defineConfig({
   publicDir: false,
-  // plugins: [skillCollectionsPlugin(), createDirectoriesPlugin()],
-  plugins: [vitePluginSkill()],
+  plugins: [vitePluginSkill(), vitePluginCurl(), vitePluginVersion(), vitePluginEngine(), vitePluginPackSha(), vitePluginDocs()],
   build: {
     outDir: 'dist',
     emptyOutDir: true,
-    rolldownOptions: { input: 'virtual:skill' },
+    rolldownOptions: { input: ['virtual:skill'] },
   },
 })
