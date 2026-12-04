@@ -5,4 +5,16 @@ python = "latest"
 uv = "latest"
 
 [env]
-DSH_HOME = "{{config_root}}/.dsh-local"
+DSH_HOME = "{{config_root}}/.dsh"
+
+# DSH 只读取 profile 清单，不会按清单自动安装依赖；这里提供幂等的启动入口。
+[tasks."dsh:install"]
+run = "pnpm exec dsh plugin --profile web install"
+
+[tasks.dsh]
+depends = ["dsh:install"]
+run = "pnpm exec dsh web"
+
+# 想进入项目时自动补齐（需要 mise activate；首次需要联网），取消下面两行注释：
+[hooks]
+enter = "test -d .dsh/profiles/web/node_modules/dsh-codex || pnpm exec dsh plugin --profile web install"
