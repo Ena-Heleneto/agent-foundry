@@ -5,4 +5,14 @@ python = "latest"
 uv = "latest"
 
 [env]
-DSH_HOME = "{{config_root}}/.dsh-local"
+DSH_HOME = "{{config_root}}/.dsh"
+
+[tasks."dsh:install"]
+run = "pnpm exec dsh plugin --profile web install"
+
+[tasks.dsh]
+depends = ["dsh:install"]
+run = "pnpm exec dsh web --port 40001"
+
+[hooks]
+enter = "test -d .dsh/profiles/web/node_modules/dsh-codex || pnpm exec dsh plugin --profile web install"

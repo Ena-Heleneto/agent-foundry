@@ -4,4 +4,3 @@ packages:
 nodeLinker: hoisted
 autoInstallPeers: false
 catalog:
-  dsh-codex: 0.3.2

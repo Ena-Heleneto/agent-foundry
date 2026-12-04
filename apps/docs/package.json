@@ -10,7 +10,6 @@
     "check-types": "nuxt typecheck"
   },
   "dependencies": {
-    "three": "catalog:frontend"
   },
   "devDependencies": {
     "@foundry/preset-config": "workspace:*",
@@ -22,6 +21,7 @@
     "@unocss/nuxt": "catalog:nuxt",
     "nuxt": "catalog:nuxt",
     "tailwindcss": "catalog:frontend",
+    "three": "catalog:frontend",
     "typescript": "catalog:dev",
     "unocss": "catalog:dev",
     "vue": "catalog:frontend",
