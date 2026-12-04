@@ -5,7 +5,7 @@
 
 ## Summary
 
-在主线技能构建中由扫描器接收 Vite 当次 `mode` 并统一选择集合与技能，交接同次构建目录并由定版输出单条版本记录，上传作业使用构建制品和版本记录更新远端版本表。release 先通过三组测试门禁和实际测试桶对象回读，再接入面向选定提交的手动生产发布。公开下载根补齐后独立验收测试桶安装。安装新版本时先核对版本对应的归档地址，以及下载归档的 SHA-256 和字节长度，再写入项目。 [构建与发布契约](contracts/build-and-publish.md) · [安装契约](contracts/install.md)
+在主线技能构建中由扫描器接收 Vite 当次 `mode` 并统一选择集合与技能，交接同次构建目录并由定版输出单条版本记录，上传作业使用构建制品和版本记录更新远端版本表。release 先通过三组测试门禁和实际测试桶对象回读，再接入面向选定提交的手动生产发布。公开下载根补齐后独立验收测试桶安装。安装器使用选中记录的 HTTPS 地址下载归档，在解包和项目写入前核对同一条记录的 SHA-256。 [构建与发布契约](contracts/build-and-publish.md) · [安装契约](contracts/install.md)
 
 集合环境使用 Vite 当次 `mode`，支持 `development`、`release`、`production`。插件从构建环境取得 mode 交给扫描函数，不由 `vite.config.ts` 传参，也不另设环境变量。技能包保留单一 `build`，不传 `--mode` 时使用默认 `production`；需要显式选择时传 `--mode`。当前配置在三种模式均启用 `profile`，不代表正式生产候选纳入该集合。工作流按发布阶段接入；临时脚本 `scripts/dev/mount-speckit.sh` 不纳入本期开发或验收。
 
@@ -15,7 +15,7 @@
 
 首轮交付测试、构建、定版、上传四个 `skills-job-*.yml` 可复用文件及各自的基础逻辑。测试占位输出完成后，逐文件实现构建、定版和上传，每项业务操作对应一个 step，相关测试随 step 开展。Vite 各构建插件直接写入 `dist/core/` 和 `dist/docs/`。构建 job 交接 `dist/`，其中 `core/VERSION.JSON` 记录 `core/payload.gz` 的 SHA-256。定版沿用构建提供的发布时间戳和归档 SHA-256，补齐下载地址与归档字节长度，通过 `versionJson` 输出单条版本记录。上传用同次 `dist/` 和定版输出验收合并和写表，再以实际步骤的隔离连续发布结果补齐测试 job 的三组门禁。测试环境通过 `skills-pipeline-release.yml` 承接推送和复用调用，验证同次制品交接、同目标排队及门禁所用的提交。生产入口留到测试桶验收通过后。 [规格澄清](spec.md#session-2026-11-30) · [实施顺序](tasks.md#依赖与推荐顺序)
 
-当前测试 job 输出通过结果和被测 SHA，并将本次生成且实际使用的锁文件上传为 `skills-release-lock`。构建 job 消费同一 SHA 和锁文件，以 `release` 模式生成 `skills-build-dist`。定版和上传下载同次构建制品，复用 GitHub `release` 环境配置。公网根缺省时先使用认证 S3 地址登记。以上接线已在本地验证，下一次纳入完整变更的推送用于 GitHub 首跑和测试桶验收。 [接入记录](implementation/T017.md) · [验收指南](quickstart.md#4-从测试桶回读同次对象)
+当前测试环境入口直接编排四个 job，各 job 调用同一工作流提交中的复合 Action。测试 job 输出通过结果和被测 SHA，并将本次生成且实际使用的锁文件上传为 `skills-release-lock`。构建 job 消费同一 SHA 和锁文件，以 `release` 模式生成 `skills-build-dist`。定版从同次制品读取 Vite 交付的 HTTPS 下载根，上传将同次制品写入 GitHub `release` 环境所配置的 R2 桶。下一次纳入完整变更的推送用于 GitHub 运行和测试桶验收。 [接入记录](implementation/T017.md) · [验收指南](quickstart.md#4-从测试桶回读同次对象)
 
 ## Technical Context
 
@@ -49,9 +49,10 @@
 ### Source Code (repository root)
 
 ```text
-.github/workflows/
-├── skills-job-*.yml             # 测试、构建、定版、上传各一文件
-└── skills-pipeline-*.yml        # 四个 job 完成后设计事件入口，先接入测试环境
+.github/
+├── actions/skill/              # 测试、构建、定版、上传四个复合 Action
+└── workflows/
+    └── skills-pipeline-*.yml   # 按事件直接定义并编排发布 job
 packages/skills/
 ├── vite.config.ts
 ├── utils/

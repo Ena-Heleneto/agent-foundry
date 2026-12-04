@@ -10,11 +10,10 @@ import { parse } from 'yaml'
 import { createSandbox } from './sandbox.mjs'
 
 /**
- * 实际上传工作流消费同次构建产物的组装步骤。
+ * 上传 Action 消费同次构建产物的实际组装步骤。
  */
-const assembleRelease = parse(readFileSync(new URL('../../../../.github/workflows/skills-job-upload.yml', import.meta.url), 'utf8'))
-  .jobs
-  .upload
+const assembleRelease = parse(readFileSync(new URL('../../../../.github/actions/skill/upload/action.yml', import.meta.url), 'utf8'))
+  .runs
   .steps
   .find(step => step.id === 'assemble-release-files')
 
@@ -57,6 +56,7 @@ function fixture(t) {
    */
   const sandbox = createSandbox()
   t.after(sandbox.cleanup)
+  sandbox.env.VITE_SKILLS_DOWNLOAD_BASE_URL = 'https://downloads.example.invalid/test'
   /**
    * 模拟 runner 检出的技能包位置。
    */
@@ -113,17 +113,49 @@ function runReleaseBuild(context) {
   return result.stderr
 }
 
+test('发布构建在生成入口前拒绝无效的 Vite 下载根', (t) => {
+  /**
+   * 提供无效的 HTTPS 下载根配置。
+   */
+  const context = fixture(t)
+  context.env.VITE_SKILLS_DOWNLOAD_BASE_URL = 'http://downloads.example.invalid/test'
+  /**
+   * 必须在生成可发布的安装入口前终止。
+   */
+  const result = runViteBuild(context)
+  assert.equal(result.status, 1, result.stderr)
+  assert.match(result.stderr, /VITE_SKILLS_DOWNLOAD_BASE_URL 需要有效的 HTTPS 下载根/u)
+  assert.equal(existsSync(join(context.packageRoot, 'dist/core/install.sh')), false)
+})
+
+test('发布构建缺少 Vite 下载根时停止生成安装入口', (t) => {
+  /**
+   * 夹具没有环境文件，并显式清除进程中的下载根配置。
+   */
+  const context = fixture(t)
+  delete context.env.VITE_SKILLS_DOWNLOAD_BASE_URL
+  /**
+   * 缺少配置时构建应给出明确错误。
+   */
+  const result = runViteBuild(context)
+  assert.equal(result.status, 1, result.stderr)
+  assert.match(result.stderr, /VITE_SKILLS_DOWNLOAD_BASE_URL 需要有效的 HTTPS 下载根/u)
+  assert.equal(existsSync(join(context.packageRoot, 'dist/core/install.sh')), false)
+})
+
 test('发布构建按 payload 打包并为同次归档记录 SHA-256', (t) => {
   /**
    * 加入本次启用的技能，并预留需要被清理的旧产物。
    */
   const context = fixture(t)
+  delete context.env.VITE_SKILLS_DOWNLOAD_BASE_URL
+  write(context.packageRoot, '.env.release', 'VITE_SKILLS_DOWNLOAD_BASE_URL=https://downloads.example.invalid/test/\n')
   addSkill(context.packageRoot, 'extras', 'opt-in-skill', 'opt-in-skill')
   write(context.packageRoot, 'dist/core/payload/skill/coding/coding-demo/old.txt', '上一次构建留下的文件')
   runReleaseBuild(context)
 
   /**
-   * 外层目录同时交付入口、版本文件和归档。
+   * 外层目录同时交付入口、下载根、版本文件和归档。
    */
   const core = join(context.packageRoot, 'dist/core')
   /**
@@ -133,7 +165,8 @@ test('发布构建按 payload 打包并为同次归档记录 SHA-256', (t) => {
   assert.equal(existsSync(join(payload, 'skill/profile')), false)
   assert.equal(existsSync(join(payload, 'skill/eval')), false)
   assert.equal(existsSync(join(payload, 'skill/coding/coding-demo/old.txt')), false)
-  assert.ok(readFileSync(join(core, 'install.sh')).length > 0)
+  assert.match(readFileSync(join(core, 'install.sh'), 'utf8'), /https:\/\/downloads\.example\.invalid\/test['";\n]/u)
+  assert.equal(readFileSync(join(core, 'download-base.txt'), 'utf8'), 'https://downloads.example.invalid/test\n')
 
   /**
    * 使用实际生成的 gzip tar 核对成员与附件。

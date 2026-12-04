@@ -7,6 +7,8 @@ import { dirname, join, relative } from 'node:path'
 import process from 'node:process'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { build } from 'vite'
+import vitePluginCurl from '../../build/core/vite-plugin-curl/index.ts'
 import { createEngineInstallScript } from '../../build/core/vite-plugin-engine/install-script.ts'
 import { createHiddenInstallScript } from '../../build/core/vite-plugin-engine/sub-plugins/vite-plugin-hidden-install/index.ts'
 import { minifyShellScript } from '../../build/utils/minify-shell-script.ts'
@@ -439,6 +441,7 @@ async function httpsInstallerFixture(t) {
   Object.assign(sandbox.env, {
     CURL_CA_BUNDLE: source.ca,
     CURL_HOME: sandbox.userHome,
+    https_proxy: 'http://127.0.0.1:1',
     NO_PROXY: '127.0.0.1',
     no_proxy: '127.0.0.1',
   })
@@ -493,27 +496,16 @@ function publishArchive({ sandbox, source }, key, version, members, format = 'pa
 }
 
 /**
- * 异步运行绑定到夹具的安装入口，让同进程 HTTPS 服务可响应实际下载。
+ * 异步运行已准备好的安装入口，让同进程 HTTPS 服务可响应下载。
+ * @param sandbox 安装子进程的项目和环境。
+ * @param content 安装入口产物字节。
+ * @param args 传给安装脚本的命令行参数。
  */
-function installFromHttps({ sandbox, source }, ...args) {
+function runHttpsInstaller(sandbox, content, ...args) {
   /**
-   * 仅在测试副本中替换下载根和解包点，复制和引擎调用沿用实际入口。
+   * 在临时目录保存要执行的入口原字节。
    */
-  const original = readFileSync(installerSource, 'utf8')
-  assert.match(original, /^release_url='[^']+'$/mu)
-  /**
-   * 挂接在项目目录首次写入前的现有解包语句。
-   */
-  const extraction = 'tar -xzf "$downloaded_content" -C "$extract_dir"'
-  assert.ok(original.includes(extraction), '现有安装入口应保留可识别的隔离解包点')
-  /**
-   * 与正式构建相同的压缩方式生成测试入口。
-   */
-  const script = write(sandbox.root, 'tls-install.sh', minifyShellScript(
-    original
-      .replace(/^release_url='[^']+'$/mu, `release_url='${source.url}'`)
-      .replace(extraction, 'python3 "$FOUNDRY_T011_ARCHIVE_PROBE" preflight "$downloaded_content" "$version" "$extract_dir"'),
-  ))
+  const script = write(sandbox.root, 'tls-install.sh', content)
   return new Promise((resolve, reject) => {
     execFile('bash', [script, ...args], {
       cwd: sandbox.project,
@@ -528,6 +520,32 @@ function installFromHttps({ sandbox, source }, ...args) {
       resolve({ status: error?.code ?? 0, stdout, stderr })
     })
   })
+}
+
+/**
+ * 执行 T011 的隔离探针，归档检查通过后沿用入口的项目写入逻辑。
+ * @param fixture 本次安装使用的隔离 HTTPS 夹具。
+ * @param fixture.sandbox 安装子进程使用的隔离项目和环境。
+ * @param fixture.source 专用于 T011 探针的 HTTPS 源。
+ * @param args 传给安装脚本的命令行参数。
+ */
+function installWithArchiveProbe({ sandbox, source }, ...args) {
+  /**
+   * 实际入口源码提供下载、选包和安装流程。
+   */
+  const original = readFileSync(installerSource, 'utf8')
+  /**
+   * 测试探针挂在首次项目写入前的解包点。
+   */
+  const extraction = 'tar -xzf "$downloaded_content" -C "$extract_dir"'
+  assert.ok(original.includes(extraction), '现有安装入口应保留可识别的隔离解包点')
+  /**
+   * 历史归档场景只替换隔离地址和解包探针。
+   */
+  const probeSource = original
+    .replace(/^release_url='[^']+'$/mu, `release_url='${source.url}/prod'`)
+    .replace(extraction, 'python3 "$FOUNDRY_T011_ARCHIVE_PROBE" preflight "$downloaded_content" "$version" "$extract_dir"')
+  return runHttpsInstaller(sandbox, minifyShellScript(probeSource), ...args)
 }
 
 /**
@@ -556,13 +574,13 @@ async function expectArchiveRejection(t, members, reason, format) {
    * 安装前记录实际项目字节，不依赖归档校验的实现。
    */
   const before = snapshotProject(fixture.sandbox.project)
-  fixture.source.files.set('/release.json', Buffer.from(JSON.stringify([
+  fixture.source.files.set('/prod/release.json', Buffer.from(JSON.stringify([
     publishArchive(fixture, 'invalid', releaseVersions.latest, members, format),
   ])))
   /**
    * 先核对特定错误，再确认失败过程没有改动项目。
    */
-  const result = await installFromHttps(fixture)
+  const result = await installWithArchiveProbe(fixture)
   assert.equal(result.status, 2, result.stderr)
   assert.match(result.stderr, reason)
   assert.deepEqual(snapshotProject(fixture.sandbox.project), before)
@@ -590,14 +608,14 @@ test('T011 从真实 HTTPS 安装默认与显式版本', async (t) => {
        * 在同一版本表内同时发布两个可区分的包。
        */
       const fixture = await httpsInstallerFixture(scenario)
-      fixture.source.files.set('/release.json', Buffer.from(JSON.stringify([
+      fixture.source.files.set('/prod/release.json', Buffer.from(JSON.stringify([
         publishArchive(fixture, 'latest', releaseVersions.latest, releaseMembers('latest')),
         publishArchive(fixture, 'previous', releaseVersions.previous, releaseMembers('previous', releaseVersions.previous), 'gnu'),
       ])))
       /**
        * 项目文件、实际附件字节和引擎标记对应同一个选中包。
        */
-      const result = await installFromHttps(fixture, ...args)
+      const result = await installWithArchiveProbe(fixture, ...args)
       assert.equal(result.status, 0, result.stderr)
       assert.deepEqual(readdirSync(join(fixture.sandbox.project, '.agents/skills')), [name])
       assert.equal(readFileSync(join(fixture.sandbox.project, '.agents/skills', name, 'SKILL.md'), 'utf8'), name)
@@ -635,6 +653,75 @@ test('T011 拒绝异常 VERSION 和归档成员且项目零写入', async (t) =>
    */
   for (const { label, members, extra, reason, format } of cases)
     await t.test(label, scenario => expectArchiveRejection(scenario, members ?? [version, ...installable, extra], reason, format))
+})
+
+test('Vite 按 mode 生成固定下载根的入口并安装对应的技能包', async (t) => {
+  /**
+   * 保存调用测试时继承的下载根，隔离本用例的两份 mode 配置。
+   */
+  const currentDownloadBase = process.env.VITE_SKILLS_DOWNLOAD_BASE_URL
+  delete process.env.VITE_SKILLS_DOWNLOAD_BASE_URL
+  t.after(() => {
+    if (currentDownloadBase !== undefined)
+      process.env.VITE_SKILLS_DOWNLOAD_BASE_URL = currentDownloadBase
+  })
+  /**
+   * 两次构建各自绑定下载根。测试包还验证显式版本和挂载参数。
+   */
+  const cases = [
+    { mode: 'production', args: [], expected: 'production-skill' },
+    { mode: 'release', args: ['--no-mount', releaseVersions.previous], expected: 'test-skill' },
+  ]
+
+  for (const { mode, args, expected } of cases) {
+    await t.test(mode, async (scenario) => {
+      /**
+       * 两个渠道的索引共用一个 HTTPS 服务，各自提供不同技能。
+       */
+      const fixture = await httpsInstallerFixture(scenario)
+      fixture.source.files.set('/prod/release.json', Buffer.from(JSON.stringify([
+        publishArchive(fixture, `prod/release/${releaseVersions.latest}/skills`, releaseVersions.latest, releaseMembers('production-skill')),
+      ])))
+      fixture.source.files.set('/test/release.json', Buffer.from(JSON.stringify([
+        publishArchive(fixture, `test/release/${releaseVersions.latest}/skills`, releaseVersions.latest, releaseMembers('test-latest')),
+        publishArchive(fixture, `test/release/${releaseVersions.previous}/skills`, releaseVersions.previous, releaseMembers('test-skill', releaseVersions.previous)),
+      ])))
+      /**
+       * 为同一公共域名准备两份由 Vite 按 mode 加载的构建配置。
+       */
+      const root = fixture.sandbox.root
+      write(root, '.env.production', `VITE_SKILLS_DOWNLOAD_BASE_URL=${fixture.source.url}/prod/\n`)
+      write(root, '.env.release', `VITE_SKILLS_DOWNLOAD_BASE_URL=${fixture.source.url}/test/\n`)
+      /**
+       * 最小构建只加载实际入口插件并在内存中交付成品。
+       */
+      const output = await build({
+        root,
+        configFile: false,
+        mode,
+        logLevel: 'silent',
+        plugins: [vitePluginCurl()],
+        build: {
+          write: false,
+          rolldownOptions: { input: write(root, 'entry.mjs', 'export default 0\n') },
+        },
+      })
+      assert.ok('output' in output)
+      /**
+       * 按构建资产名找到应部署的同次安装脚本。
+       */
+      const installer = output.output.find(item => item.type === 'asset' && item.fileName === 'core/install.sh')
+      assert.ok(installer)
+      /**
+       * 执行 Vite 产出的原字节，按安装正文及挂载结果核对模式。
+       */
+      const result = await runHttpsInstaller(fixture.sandbox, installer.source, ...args)
+      assert.equal(result.status, 0, result.stderr)
+      assert.deepEqual(readdirSync(join(fixture.sandbox.project, '.agents/skills')), [expected])
+      assert.equal(readFileSync(join(fixture.sandbox.project, '.agents/skills', expected, 'SKILL.md'), 'utf8'), expected)
+      assert.equal(existsSync(join(fixture.sandbox.project, 'mount-result')), mode === 'production')
+    })
+  }
 })
 
 test('归档 SHA-256 不符时安装入口拒绝写入项目', (t) => {

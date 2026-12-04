@@ -122,8 +122,8 @@ class ObjectStore(BaseHTTPRequestHandler):
         self.reply(200, token=etag(body))
 
 
-def workflow_steps():
-    """解析 Actions 实际执行的两个可复用工作流。"""
+def action_steps():
+    """解析定版和上传作业实际调用的复合 Action。"""
     return json.loads(subprocess.check_output(
         [
             "node", "--input-type=module", "-e",
@@ -131,12 +131,10 @@ def workflow_steps():
               import { readFileSync } from 'node:fs'
               import { parse } from 'yaml'
               process.stdout.write(JSON.stringify(process.argv.slice(1).map(
-                file => parse(readFileSync(file, 'utf8'))
+                file => parse(readFileSync(file, 'utf8')).runs.steps
               )))
             """,
-            *[str(ROOT / ".github/workflows" / name) for name in (
-                "skills-job-prepare-release.yml", "skills-job-upload.yml",
-            )],
+            *[str(ROOT / ".github/actions/skill" / name / "action.yml") for name in ("prepare-release", "upload")],
         ],
         cwd=ROOT / "packages/skills",
     ))
@@ -152,6 +150,7 @@ def fixture_artifact(directory, version, package_version):
     with tarfile.open(core / "payload.gz", "w:gz") as archive:
         archive.addfile(member, io.BytesIO(body))
     (core / ENTRY).write_text(f"#!/bin/bash\n# 安装入口 {package_version}\n", encoding="utf8")
+    (core / "download-base.txt").write_text(f"{DOWNLOAD_BASE}\n", encoding="utf8")
     (core / "VERSION.JSON").write_text(json.dumps({
         "packageVersion": package_version,
         "releaseTimestamp": version,
@@ -186,7 +185,7 @@ def publish(prepare, upload, server, run_directory, artifact, *, status=0, read_
     for directory in (prepare_dir, upload_dir):
         copytree(artifact, directory / artifact_name)
 
-    prepared = run(prepare[1], prepare_dir, {"DOWNLOAD_BASE": DOWNLOAD_BASE}, cwd=prepare_dir / artifact_name / "core")
+    prepared = run(prepare[1], prepare_dir, {}, cwd=prepare_dir / artifact_name / "core")
     record = json.loads(prepared["versionJson"])
     s3 = {
         "R2_ACCOUNT_ID": "fixture", "R2_BUCKET_NAME": BUCKET,
@@ -223,9 +222,7 @@ def get(server, key):
 def verify():
     """验证同一桶先后登记两版及失败路径。"""
     assert which("aws"), "连续发布回归需要 PATH 中的 AWS CLI v2"
-    prepare, upload = workflow_steps()
-    prepare = prepare["jobs"]["prepare-release"]["steps"]
-    upload = upload["jobs"]["upload"]["steps"]
+    prepare, upload = action_steps()
     with TemporaryDirectory(prefix="foundry-test-release-") as scratch, ThreadingHTTPServer(("127.0.0.1", 0), ObjectStore) as server:
         root = Path(scratch)
         server.objects, server.requests = {}, []

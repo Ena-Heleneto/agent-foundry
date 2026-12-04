@@ -11,6 +11,8 @@ __pycache__/
 .env
 .env.*
 !.env.example
+!/packages/skills/.env.release
+!/packages/skills/.env.production
 pnpm-lock.yaml
 .agents/skills/
 skills-lock.json

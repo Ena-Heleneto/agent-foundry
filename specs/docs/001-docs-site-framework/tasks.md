@@ -32,7 +32,7 @@ US1（P1）的桌面顶栏已接入默认布局。手机端菜单及整站联验
 US2（P1）先交付可纵向翻阅的静态章节，再为两章接入相互独立的模型。桌面和手机分别测试模型失败和 WebGL 不可用，核对本章静态替代、另一章和正文。手机全局菜单接通后完成导航联验。
 
 - [x] T007 [US2] 沿用首页 `apps/docs/app/pages/home.vue`，用 `apps/docs/app/components/home/section.vue` 实现 Skills、MCP 两个纵向全屏章节。SSR 呈现包名、可替换占位正文和静态替代，桌面和手机均可按顺序翻阅并读取内容。 [实施与验收](implementation/T007.md#实际验收)
-- [ ] T006 [US2] 在 `apps/docs/package.json` 和 `pnpm-lock.yaml` 加入 Three.js，用 `apps/docs/app/components/home/model-scene.client.vue` 的最小场景验证客户端渲染隔离。分别触发 WebGL 不可用和资源加载失败，核对失败可捕获、已创建资源可释放。将实测状态和失败转移更新到 [技术图示](diagrams.md)，运行 docs 类型检查和构建。
+- [x] T006 [US2] 在 `apps/docs/package.json` 和 `pnpm-lock.yaml` 加入 Three.js，用 `apps/docs/app/components/home/model-scene.client.vue` 的最小场景验证客户端渲染隔离。分别触发 WebGL 不可用和资源加载失败，核对失败可捕获、已创建资源可释放。将实测状态和失败转移更新到 [技术图示](diagrams.md)，运行 docs 类型检查和构建。 [实施与验收](implementation/T006.md#实际验收)
 - [ ] T008 [US2] 复用 T006 验证通过的 `home/model-scene.client.vue`，在 T007 的两章分别接入独立 Three.js 模型与失败回退。逐章注入模型加载失败，确认本章替代可见、另一章正常、共享菜单可操作。手机端全局菜单联验随 T005 完成。按实际实现复核技术图示。 [技术图示](diagrams.md)
 
 ### 手机菜单和整站导航联验

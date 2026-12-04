@@ -55,6 +55,12 @@
 - 最后一个 step 直接写入组装文件。测试桶对象由独立验收回读。 [用户确认](requirements/raw/2026-12-01-build-version-json.md#上传收尾)
 - 先用 GitHub `release` 环境已配置的测试桶验证发布，公网下载地址后补。旧流水线文件已清理，推送和复用调用使用同一个新入口。 [测试环境接入记录](implementation/T017.md)
 
+### Session 2026-12-03
+
+- 用户确认用复合 Action 归类技能发布步骤，并要求移除原独立 job 文件。测试发布入口直接定义四个 job，业务步骤由各自的复合 Action 提供。 [发布契约](contracts/build-and-publish.md#入口配置与制品交接)
+- 用户确认流水线通过 Vite 的 `mode` 选择安装入口配置。Vite 构建时加载该模式的 HTTPS 下载根，并将同一个值交给入口和定版。测试和生产使用各自的模式配置文件，下载根缺失或无效时构建失败。 [用户原话](requirements/raw/2026-12-03-vite-download-base.md) · [构建制品交接](implementation/T012.md#构建制品交接下载根)
+- 用户确认安装器从 `release.json` 选取记录，使用同一条记录的 HTTPS 下载地址和 SHA-256。定版发布使用同次构建制品确定固定归档键、归档字节数和版本记录。 [T012 收尾确认](implementation/T012.md#收尾验收)
+
 ## User Scenarios & Testing _(mandatory)_
 
 ### User Story 1 - 按环境确认交付内容 (P1)
@@ -93,9 +99,9 @@
 
 **独立验证** 为隔离项目提供两份内容可区分的真实归档和有序版本表，运行实际安装入口，核对下载请求和安装后的文件。
 
-1. 在两条有效记录且第一条标识并非字面排序中最大值时，默认运行入口应下载第一条指定的归档，校验成功后安装该归档的技能。
+1. 在两条有效记录且第一条标识并非字面排序中最大值时，省略版本或传入 `latest` 应下载第一条指定的归档，校验成功后安装该归档的技能。
 2. 在显式指定第二条记录的标识时，入口应下载并安装第二条对应的归档。显式标识缺失或匹配多条记录时，入口应报错。
-3. 当版本表或选中记录无效、下载失败，或归档 SHA-256、字节长度、下载地址与所选版本任一项不匹配时，入口应报告失败并保持项目内容不变。
+3. 当版本表或选中记录无效、HTTPS 下载失败，或下载归档的 SHA-256 与选中记录不匹配时，入口应报告失败，项目写入为零。
 4. 公网下载根可用后，在隔离项目运行真实环境的固定入口，应能获取有效索引，从实际 HTTPS 地址下载对应归档并完成安装。
 
 ### User Story 4 - 逐项评审构建代码和旧脚本 (P2)
@@ -141,14 +147,14 @@
 - **FR-005** 本功能后续新增或修改代码前，须在本 Spec 目录保存从用户手写代码中提炼的规则与可定位源码示例，并依该记录编写和审查改动。
 - **FR-006** 测试和生产必须使用各自的 R2 桶，沿用共用访问凭据配置。各桶的发布对象为根 `install.sh`、根 `release.json` 和 `release/<时间戳>/skills.tar.gz`。旧 SHA 目录由维护者手动处理。
 - **FR-007** 技能包每次构建开始时必须取一次当前 UTC 毫秒时间，在 `core/VERSION.JSON` 写入该时间戳和源码包版本。准备发布候选时，直接采用同次构建的 `core/VERSION.JSON` 中的时间戳，候选发布标识、固定归档目录和版本表 `version` 均取该值。源码包版本以 `package.json.version` 为准。本地构建可在无线上版本表和凭据的情况下完成。
-- **FR-008** Vite 写盘构建须在 `dist/core/` 交付 `payload/engine/`、`payload/skill/`、`install.sh`、`VERSION.JSON` 和 `payload.gz`，将已生成的说明、许可和技能清单汇入 `dist/docs/`。`vite-plugin-pack-sha` 以 `core/payload/` 为根打包其中的普通文件，生成 `core/payload.gz` 后将归档原始字节的 SHA-256 写入同次 `core/VERSION.JSON` 的 `sha256` 字段。构建 job 将 `dist/` 作为 `skills-build-dist` Artifact 交接给定版和上传。定版读取 `core/VERSION.JSON` 的时间戳和 SHA-256、`core/payload.gz` 的字节长度，并填入目标下载地址，通过 `versionJson` 输出单条版本 JSON。定版 step 先用隔离 `dist/` 夹具验收，接通发布链路后再核对同次构建制品和定版输出的跨 job 交接。
+- **FR-008** Vite 写盘构建须在 `dist/core/` 交付 `payload/engine/`、`payload/skill/`、`install.sh`、`download-base.txt`、`VERSION.JSON` 和 `payload.gz`，将已生成的说明、许可和技能清单汇入 `dist/docs/`。Vite 从当次模式加载 `VITE_SKILLS_DOWNLOAD_BASE_URL`，将同一个必填 HTTPS 下载根写入 `core/install.sh` 和 `core/download-base.txt`。`vite-plugin-pack-sha` 以 `core/payload/` 为根将其中的普通文件打包为 `core/payload.gz`，并将归档原始字节的 SHA-256 写入同次 `core/VERSION.JSON`。构建 job 以 `skills-build-dist` 将 `dist/` 交给定版和上传。定版读取同次构建的下载根、时间戳、摘要和归档字节长度，通过 `versionJson` 输出单条版本记录。下载根制品缺失或无效时，定版失败。定版先用隔离制品验收，再核对实际发布运行的跨 job 交接。
 - **FR-009** 上传作业下载同次构建制品并接收 `versionJson` 后，经目标桶的 S3 接口读取现有根 `release.json`。将本次版本条目放到有序数组首位，保留原记录及顺序，只在明确对象缺失时新建版本表。先将 `core/payload.gz` 上传到固定归档键，再将 `core/install.sh` 写为桶根入口，最后按源 ETag 或缺失状态条件写入版本表。补发旧提交遵循当次成功发布顺序。同目标串行边界覆盖读表至版本表写入完成，后续请求排队，已开始的发布继续执行直至成功或失败。部署步骤失败时，本次运行标记失败并终止，不重试。若维护者另行发起发布，使用该次发布自己的时间戳，并读取当时的版本表。
 - **FR-010** 本期默认版本由首条记录表达。正式版本工具接管和故障后的回退机制留待后续。
-- **FR-011** 桶根安装入口运行时须从对应环境的下载根读取 `release.json`。默认使用数组首条，显式版本按 `version` 精确匹配一条记录，按记录的 `url` 获取归档。安装新发布的时间戳版本时，入口必须确认下载 URL 对应记录 `version` 的固定归档键，并核对下载归档的 SHA-256 和字节长度。三项均通过后才可写入项目，字段缺失或核对失败时须报告原因。项目级技能安装及适用的挂载和隐匿接口纳入兼容核对。面向公网的版本表须使用实际 HTTPS 归档地址。
+- **FR-011** 桶根安装入口运行时须从对应环境的下载根读取 `release.json`。省略版本或传入 `latest` 时使用数组首条，显式版本按 `version` 精确匹配一条记录。入口按所选记录的 HTTPS `url` 获取归档，在解包及写入项目前核对同一条记录的 `sha256`。必需字段无效、下载失败或摘要不匹配时须报告原因，项目写入为零。项目级技能安装及适用的挂载和隐匿接口纳入兼容核对。面向公网的版本表须使用实际 HTTPS 归档地址。
 - **FR-012** 测试和生产的每次发布均须由测试作业针对候选提交运行三组真实最小用例，验证三环境集合选择、默认安装首条以及连续两次发布。三组全部通过且被测提交与候选提交一致才允许发布，结果须可追溯到被测提交。
-- **FR-013** 测试环境须通过 `skills-pipeline-release.yml` 承接 `feature/init` 推送和可复用调用。同一事件只允许触发一条发布链。分支删除事件跳过部署。测试桶可先用认证 S3 地址登记版本。发布成功后，独立按实际对象键回读三份材料，核对同次运行的归档 SHA-256、入口原字节和索引首条与候选身份。公网根补齐后须用真实公开入口验下载安装。测试、对象回读和公网安装须各自记录通过、失败或缺前置未执行的证据。
+- **FR-013** 测试环境须通过 `skills-pipeline-release.yml` 承接 `feature/init` 推送和可复用调用。同一事件只允许触发一条发布链。分支删除事件跳过部署。构建按 `release` 模式加载 HTTPS 下载根，定版用同次 Vite 制品提供的下载根登记新版本。发布成功后，独立按实际对象键回读三份材料，核对同次运行的归档 SHA-256、入口原字节和索引首条与候选身份，并用真实公开入口验下载安装。测试、对象回读和公网安装须各自记录通过、失败或缺前置未执行的证据。
 - **FR-014** 生产入口接入所需的测试环境验收证据为 FR-012 的三组门禁和 FR-013 的测试桶对象回读均通过。测试桶公网安装作为地址补齐后的独立验收。正式生产候选沿用 Vite 的 `production` 模式，由生产发布入口选定交付范围并生成完整发布材料，使用相同的版本和发布契约写入生产桶。实际外部部署、发布和资源变更须有适用授权。
-- **FR-015** 完整发布须按「测试 → 构建 → 定版 → 上传」调用四个独立 job。每个 job 定义在单独的 `skills-job-*.yml` 可复用工作流文件中。首轮交付四个 job 文件及各自的基础逻辑，随后逐文件完成业务操作，每项操作对应一个 step，相关测试随 step 实施。四个 job 均完成后，再设计使用 `skills-pipeline-*.yml` 命名的事件流水线，按事件需要编排 job。
+- **FR-015** 完整发布须按「测试 → 构建 → 定版 → 上传」执行四个独立 job。`skills-pipeline-*.yml` 事件工作流直接定义 job、依赖和环境配置，各 job 调用 `.github/actions/skill/` 下对应的复合 Action。每项业务操作对应一个具名 step，回归验证覆盖现行工作流和 Action 的调用与制品交接。
 
 ### Key Entities _(include if feature involves data)_
 
@@ -163,7 +169,7 @@
 
 - **SC-001** 分别核验 `development`、`release` 和 `production` 的实际构建产物。按集合配置启用的集合及适用派生内容与环境一致；默认 `build` 与 `build --mode production` 的选择结果相同。同次构建四类消费者的集合选择矛盾数为 0。
 - **SC-002** 同一提交三组门禁用例全部有真实执行结果。任一失败、跳过或未执行时的错误放行次数为 0。新入口的推送与可复用调用均可用，重复触发发布次数为 0。
-- **SC-003** 两份可区分的归档各完成一次实际安装验证，分别覆盖默认首条和显式历史版本。下载和安装内容与选中归档的匹配率为 100%。分别验证归档 SHA-256、字节长度及下载地址和版本不匹配的独立情形，产生的项目写入次数均为 0。
+- **SC-003** 两份可区分的归档各完成一次实际安装验证，分别覆盖默认首条和显式历史版本。下载和安装内容与选中归档的匹配率为 100%。替换下载归档并保留原发布摘要时，入口报告 SHA-256 不匹配，项目写入次数为 0。
 - **SC-004** 从无索引起连续成功发布两次时，每次的构建版本标识、归档目录及索引标识一致，第二次保留首发条目。用同次构建的新制品验收时，`VERSION.JSON`、实际归档和定版版本记录的 SHA-256 三者一致。并行触发和失败场景中，已登记的不同内容归档覆盖数、已交付记录丢失数和未完成版本入表数均为 0。至少验证一次部署写入中途失败，运行结果为失败，同次发布的后续部署尝试次数为 0。
 - **SC-005** 至少一次测试桶实际部署可按对象键回读三份材料，归档摘要、入口字节和索引首条三项均与同次候选对应。公网地址具备后，在至少一个隔离项目经真实公开入口完成一次下载、校验与安装，分别留存三类结果。
 - **SC-006** 插件审查结果逐项附问题、调用影响及验收依据，旧脚本审查覆盖其直接和动态使用路径。清理项有证据的比例为 100%，有有效消费者的旧代码误删数为 0。本 Spec 内有一份可按实际用户源码复核的风格记录。
@@ -182,7 +188,7 @@
 ### 历史基线与当前验收
 
 - 在 `1bcc1bd` 快照中，`profile` 的 `enabled: true` 已提交，扫描仍在精确的 `release` 模式以 `publish: true` 过滤。当时 `coding`、`frontend`、`workflow` 声明参与发布，`eval` 和 `profile` 未声明。开发模式下 `eval` 的技能开关不构成正式发布授权。 [历史评审](analysis/build-plugin-review.md#已有专项任务接手的问题) · [eval 迁移差异](../001-skills-distribution/implementation/repository-migration-files.md#六发现的差异不混入搬迁修改)
-- 根 `build`、技能包 `build` 和构建 job 可触发主线构建。引擎、隐匿和工作流挂载插件分别参与集合选择或派生产物生成；本期不使用临时开发挂载脚本验收。 [根脚本](../../../package.json) · [技能包脚本](../../../packages/skills/package.json) · [构建 job](../../../.github/workflows/skills-job-build.yml) · [引擎](../../../packages/skills/build/core/vite-plugin-engine/index.ts) · [隐匿](../../../packages/skills/build/core/vite-plugin-engine/sub-plugins/vite-plugin-hidden-install/index.ts) · [Spec Kit 挂载插件](../../../packages/skills/src/workflow/plugin/vite-plugin-speckit-mount/index.ts)
+- 根 `build`、技能包 `build` 和构建 job 可触发主线构建。引擎、隐匿和工作流挂载插件分别参与集合选择或派生产物生成；本期不使用临时开发挂载脚本验收。 [根脚本](../../../package.json) · [技能包脚本](../../../packages/skills/package.json) · [构建 job](../../../.github/actions/skill/build/action.yml) · [引擎](../../../packages/skills/build/core/vite-plugin-engine/index.ts) · [隐匿](../../../packages/skills/build/core/vite-plugin-engine/sub-plugins/vite-plugin-hidden-install/index.ts) · [Spec Kit 挂载插件](../../../packages/skills/src/workflow/plugin/vite-plugin-speckit-mount/index.ts)
 - 从 `1bcc1bd` 的隔离源码构建，默认模式 `production`、显式 `development` 和显式 `prod` 均交付 11 项技能，包含 `eval` 与 `profile`。`release` 交付 7 项，来自 `coding`、`frontend`、`workflow`，且只有该模式交付 `curl/skills.tsv`。覆盖 `outDir` 时，`VERSION` 等资产写入指定目录，技能仍写到固定 `dist/skill`。完整配置的 `write: false` 复跑返回 8 项资产，未创建输出目录。默认类型检查通过，但遗漏动态挂载源码，临时纳入后复现一处 TS2345。这些是 T002 快照的历史结果。 [T002 专项发现](analysis/build-plugin-review.md#已有专项任务接手的问题) · [实测记录](analysis/build-plugin-review.md#本轮验证记录)
 - T008 以含未提交改动的工作区快照核对隔离构建。默认和显式 `production` 的产物逐字节一致，各有 8 项技能。`development` 有 11 项技能，`release` 有 8 项技能并生成测试发布材料。集合过滤、派生产物及 `write: false` 均通过。 [T008 验收记录](implementation/T008.md#实际结果)
 - T008 用实际提交 `8563253` 复验环境构建。含空格的相对和绝对 `outDir` 各有 8 条有效安装映射，正文均在对应目录内。`write: false` 返回挂载资产，动态挂载插件纳入常规类型检查，命令挂载夹具修复后通过原有回归。默认容器导出有 8 项技能，其 32 个构建文件与宿主默认构建逐字节一致，归档内 30 个文件均与容器导出匹配。 [T008 构建和容器验收](implementation/T008.md#2026-11-27-续接验收)
@@ -191,7 +197,8 @@
 - T004 已核对 `packages/skills/script` 的 15 项文件。实际 release 构建和本地 `pnpm pack` 确认当前发布包不含旧脚本。旧默认路径已失效，显式指向 `script/old` 后，8 项定向 Node 调度测试通过。`script/old` 的 14 项有测试、内部依赖或历史用途未决等保留依据。空占位 `script/curl/.gitkeep` 是 T005 唯一清理候选，实际清理及回归待执行。归档内 `script/hidden-install.sh` 的回退由现行引擎及其回归覆盖。 [逐文件核查](analysis/legacy-script-review.md#逐文件处置依据) · [T004 实测](analysis/legacy-script-review.md#本轮验证)
 - T024 已验证 Vite 归档与 `core/VERSION.JSON` 中的同次归档摘要，T010 用实际构建验证单条 `versionJson` 输出和构建制品原字节。T014 负责远端版本表，T017 验证 GitHub Actions 上的实际跨 job 交接。工作流与归档回归已迁到现行入口和真实 Vite 构建，连同环境选择用例共 11 项通过。 [T024 构建复验](implementation/T024.md#2026-12-01-构建版本文件复验) · [T010 独立验证](implementation/T010.md#本地只读交接复验) · [验收指南](quickstart.md#1-本地工具和基线)
 - T014 已在本地隔离对象存储验收上传。T015 已用实际定版和上传步骤验证同桶连续两次发布及四类失败路径。 [上传实测](implementation/T014.md#直接上传实测) · [连续发布实测](implementation/T015.md#本地验收)
-- 新流水线已在工作区接通。三组门禁本地通过，包含 44 项 Node 用例和 6 个隔离发布场景。测试与构建使用同一份锁文件的复验，以及实际构建制品的定版和隔离上传均通过。GitHub 首跑、实际测试桶回读与公网安装仍待分别验收。 [本地验收](implementation/T017.md#本地验收与待验项) · [验收入口](quickstart.md)
+- T017 初次接通流水线时，三组门禁本地通过，包含 44 项 Node 用例和 6 个隔离发布场景。同一锁文件在测试与构建中的复用、实际构建制品的定版和隔离上传均在本地验证。 [T017 本地验收](implementation/T017.md#本地验收与待验项)
+- 2026-12-03 在当前工作区验证 `release` 构建和定版，安装入口与新版本记录使用同次构建提供的下载根。现行发布门禁通过 49 项 Node 用例和 6 个隔离发布场景。测试桶的公网对象可匿名读取。试装时所读版本表的归档链接仍指向需要认证的 R2 S3 地址，下载返回 HTTP 400。更新后的 GitHub 流水线、同次测试桶对象回读与公网安装仍待验收。 [T012 实测](implementation/T012.md#构建制品交接下载根)
 
 ### 规划时待确认与复核
 
@@ -199,5 +206,5 @@
 - 环境选择使用 Vite 当前 `mode`；包内 mode 传递、扫描和实际构建产物按对应任务验收。工作流按发布阶段接入，临时手动挂载脚本不纳入本期。
 - 用已确认的 `VERSION.JSON` 字段格式、UTC 毫秒粒度及固定测试时钟核对同源复建，实算同次归档的 SHA-256。 [数据模型](data-model.md#发布候选) · [字节比对](quickstart.md#3-比较同源构建与交接候选)
 - 核对旧公开地址或 SemVer 条目的真实消费者，确定兼容范围。核对包内 `curl/install.sh` 和 `engine/install.sh` 的接口，以及旧安装器是否仍需读取 `md5` 字段。 [旧安装交付契约](../001-skills-distribution/contracts/curl-delivery.md#版本表与固定对象)
-- 确认真实 HTTPS 下载根及缓存对公网安装验收的影响。缺少公网地址时，测试桶仍可按实际对象键完成回读验收，公网验证结果记为缺前置。
+- 在具备 `release` 模式配置的构建工作区验证更新后的 GitHub 发布，按实际对象键回读同次候选，再核对公网缓存、入口字节和隔离项目安装结果。 [验收入口](quickstart.md#4-从测试桶回读同次对象) · [安装契约](contracts/install.md#安装前置与结果)
 - 后续调整任务清单时，依本规格、方案及调研记录复核当前分支、可复用入口和验证方式。若代码或证据范围发生变化，先补齐相关材料，保留测试环境验收先于生产接入的依赖关系。 [任务清单](tasks.md)

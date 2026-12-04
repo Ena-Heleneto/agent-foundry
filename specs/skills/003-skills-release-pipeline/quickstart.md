@@ -1,12 +1,14 @@
 # 验收指南：主线技能按环境构建与发布
 
-按下列步骤复验，独立保存门禁、S3 回读和公网安装结果。当前新入口及三组门禁已在本地验证，实际 GitHub 运行和测试桶回读待验。 [范围与现状](spec.md) · [数据模型](data-model.md)
+按下列步骤复验，独立保存门禁、S3 回读和公网安装结果。当前工作区的 `release` 构建、同次定版和三组门禁已通过本地验证。更新后的 GitHub 运行、同次测试桶回读和公网安装待验。 [范围与现状](spec.md) · [本地实测](implementation/T012.md#构建制品交接下载根)
 
 测试环境入口按「测试 → 构建 → 定版 → 上传」编排四个 job。验收时核对同次锁文件、构建制品、版本 JSON、排队和放行结果。 [流水线接入](implementation/T017.md)
 
 ## 1. 本地工具和基线
 
 以待验证的明确提交建立干净工作区。准备 mise 工具链，生成本次锁文件并按它安装依赖。安装验收需要 Linux、Bash、curl、Node、npm、tar、jq、uv，真实挂载另需已初始化的隔离 Spec Kit 项目与 Specify。T008 用隔离 Vite 构建检查正式挂载产物及内存构建行为，不调用临时手动挂载脚本。技能归档由 Vite 在写盘构建时调用 GNU tar 生成。
+
+运行实际构建前，在对应 Vite 模式提供有效的 HTTPS 下载根 `VITE_SKILLS_DOWNLOAD_BASE_URL`。测试配置使用 `packages/skills/.env.release`，生产配置使用 `packages/skills/.env.production`。 [模式与制品交接](contracts/build-and-publish.md#入口配置与制品交接)
 
 ```bash
 git rev-parse HEAD
@@ -40,7 +42,7 @@ pnpm --filter @foundry/skills run test:release
 | 安装器选包   | 生成两份不同的真实归档，用隔离 HTTPS 夹具提供倒序版本与根入口。分别默认选首条、显式选另一条，再为实际入口提供 SHA-256 不匹配的归档。 | 请求的下载地址和安装文件对应选中记录。SHA-256 不符时失败且无项目写入。默认挂载、`--no-mount`、`--hidden` 沿原接口复核。 |
 | 持久化与顺序 | 在独立对象存储边界执行实际版本准备及发布逻辑，首发后补发旧提交，并模拟同目标连续请求、读表错误、条件冲突和中途写入失败。             | 第一轮从确认缺失开始，第二轮置顶并保留首发。归档目录与同次构建版本标识一致。失败运行零重试、零未完整条目登记。          |
 
-本地隔离门禁无需真实桶凭据。作业证据保留三组结果、被测提交、关键产物和失败阶段。失败、工具缺失和必需测试跳过均阻止放行。固定归档键和字节长度不符时的安装结果由 T012 独立验收。实际队列调度在 GitHub 联调时验收。 [发布契约](contracts/build-and-publish.md) · [T012](implementation/T012.md)
+本地隔离门禁无需真实桶凭据。作业证据保留三组结果、被测提交、关键产物和失败阶段。失败、工具缺失和必需测试跳过均阻止放行。实际队列调度在 GitHub 联调时验收。 [发布契约](contracts/build-and-publish.md) · [T012](implementation/T012.md#收尾验收)
 
 连续发布用例可单独运行，需 Node、Python 3、jq 和 PATH 中的 AWS CLI v2。
 
@@ -102,9 +104,9 @@ JS
 
 ## 4. 从测试桶回读同次对象
 
-在已有适用授权的情况下，将本轮工作流、门禁脚本、构建改动和旧文件删除随目标提交推送到 `feature/init`，由 `skills-pipeline-release.yml` 触发。定版和上传使用 GitHub `release` 环境的 R2 配置。公网下载根缺省时，候选归档地址使用 `https://<账号 ID>.r2.cloudflarestorage.com/<桶名>/release/<时间戳>/skills.tar.gz`。 [推送入口](../../../.github/workflows/skills-pipeline-release.yml) · [配置约定](contracts/build-and-publish.md#入口配置与制品交接)
+在已有适用授权的情况下，将本轮工作流、门禁脚本、构建改动和旧文件删除随目标提交推送到 `feature/init`，由 `skills-pipeline-release.yml` 触发。`release` 构建的工作区须具备 `packages/skills/.env.release` 的真实 HTTPS 下载根配置 `VITE_SKILLS_DOWNLOAD_BASE_URL`。上传使用 GitHub `release` 环境的 R2 配置。 [推送入口](../../../.github/workflows/skills-pipeline-release.yml) · [配置约定](contracts/build-and-publish.md#入口配置与制品交接)
 
-在同次 GitHub 运行中记录触发与被测及实际构建 SHA、三组测试结果、实际目标和上传步骤。下载同次 `skills-build-dist`，从 `core/VERSION.JSON` 取得发布时间戳和摘要，用 `core/payload.gz` 与 `core/install.sh` 作为归档和入口的回读对照。上传成功后用已有授权配置的 AWS CLI 独立回读三个对象。以下操作只读取 R2。
+在同次 GitHub 运行中记录触发与被测及实际构建 SHA、三组测试结果、实际目标和上传步骤。下载同次 `skills-build-dist`，从 `core/VERSION.JSON` 取得发布时间戳和摘要，以 `core/download-base.txt` 的下载根和固定归档键得到 `CANDIDATE_ARCHIVE_URL`。用 `core/payload.gz` 与 `core/install.sh` 作为归档和入口的回读对照。上传成功后用已有授权配置的 AWS CLI 独立回读三个对象。以下操作只读取 R2。
 
 ```bash
 (
@@ -136,18 +138,18 @@ JS
 )
 ```
 
-在该次发布完成后单独回读。若已发生后续发布，当前根对象可能属于随后运行，使用已有的同次验收证据或另作授权验收。预期归档实际 SHA-256 和字节数一致，入口原字节一致，首条的 version、url、bytes、sha256 全部对应实际候选和归档键。任一读取或比对失败即结束本次验收并返回失败。第一次明确缺表、第二次含历史及故障结果各按实际过程记录。缺公网域时使用认证 S3 回读证据。
+在该次发布完成后单独回读。若已发生后续发布，当前根对象可能属于随后运行，使用已有的同次验收证据或另作授权验收。预期归档实际 SHA-256 和字节数一致，入口原字节一致，首条的 version、url、bytes、sha256 全部对应实际候选和归档键。任一读取或比对失败即结束本次验收并返回失败。第一次明确缺表、第二次含历史及故障结果各按实际过程记录。
 
 ## 5. 公网验证与生产接入
 
 完成三组门禁和测试桶回读后，可依授权接入手动生产入口。每次手动运行对该次所选提交实际执行三组门禁。核对测试、`production` 模式的发布构建和交接候选的 SHA 一致以及生产桶身份。检查候选归档不含 `profile` 技能、插件及适用派生内容，并具备构建契约要求的完整发布材料。分别以门禁失败、跳过、缺结果和候选 SHA 不符进行受控验收，预期均无部署。
 
-测试桶公网下载安装在实际 HTTPS 根和授权具备后独立执行。先核对该次候选入口绑定的真实下载根和实际版本表。历史条目若存认证 S3 地址，备份版本表并按对象键逐项核对归档长度和摘要。取得维护者授权后迁移必要 URL，确认回读只改变下载地址，版本、顺序和固定归档保持一致。记录迁移及缓存核对结果。 [下载根与切换](contracts/build-and-publish.md#下载根与切换)
+测试桶公网下载安装在实际 HTTPS 根和授权具备后独立执行。以测试环境的完整下载根作为 `PUBLIC_DOWNLOAD_ROOT`，运行同次 `release` 构建生成的入口，再核对实际版本表。历史条目若存认证 S3 地址，备份版本表并按对象键逐项核对归档长度和摘要。取得维护者授权后迁移必要 URL，确认回读只改变下载地址，版本、顺序和固定归档保持一致。记录迁移及缓存核对结果。 [下载根与切换](contracts/build-and-publish.md#下载根与切换)
 
 ```bash
 (
   set -euo pipefail
-  : "${PUBLIC_DOWNLOAD_ROOT:?需要实际公网 HTTPS 下载根}"
+  : "${PUBLIC_DOWNLOAD_ROOT:?需要测试环境完整的 HTTPS 下载根}"
   : "${ISOLATED_SPEC_KIT_PROJECT:?需要已准备的隔离项目}"
   : "${CANDIDATE_ENTRY:?需要对应公网发布的原始入口路径}"
   if [[ -n "${HISTORICAL_RELEASE_VERSION:-}" ]]; then

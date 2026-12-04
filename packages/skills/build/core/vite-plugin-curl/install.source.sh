@@ -13,7 +13,7 @@ for argument in "$@"; do
   esac
 done
 
-release_url='https://downloads.example.com/releases/0.1.0'
+release_url='__VITE_SKILLS_DOWNLOAD_BASE_URL__'
 
 for tool in curl node npm tar uv; do
   if ! command -v "$tool" >/dev/null 2>&1; then
